@@ -59,13 +59,13 @@ function gravar_interveniente(int $caso, int $id, array $d, array $carteiras): i
     if ($p = QUALIDADE_PAPEL[$d['qualidade']] ?? '') q("UPDATE caso_enderecos SET papel=? WHERE caso_id=? AND papel='por_classificar' AND end_id IN (SELECT end_id FROM inter_carteiras WHERE inter_id=?)", [$p, $caso, $id]);
     return $id;
 }
-/** Põe uma carteira conhecida em análise e junta-a ao caso. Devolve false se a rede não puder ser analisada agora. */
+/** Põe uma carteira conhecida em análise e junta-a ao processo. Devolve false se a rede não puder ser analisada agora. */
 function analisar_carteira(int $caso, int $cart): bool {
     $c = linha('SELECT c.*, i.qualidade FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE c.id=? AND i.caso_id=?', [$cart, $caso]);
     if (!$c || $c['rede'] === null) return false;
     try { exigir_rede((int)$c['rede']); } catch (InvalidArgumentException) { return false; }
     $e = criar_endereco($c['rede'] ? 'evm' : 'btc', (int)$c['rede'], $c['addr']); refrescar_antigo($e); q('UPDATE inter_carteiras SET end_id=? WHERE id=?', [$e, $cart]);
-    if (juntar_ao_caso($caso, $e, QUALIDADE_PAPEL[$c['qualidade']] ?? 'por_classificar')) registar('Endereço junto ao caso', REDES[$c['rede']][0].' '.$c['addr'], $caso);
+    if (juntar_ao_caso($caso, $e, QUALIDADE_PAPEL[$c['qualidade']] ?? 'por_classificar')) registar('Endereço junto ao processo', REDES[$c['rede']][0].' '.$c['addr'], $caso);
     return true;
 }
 function intervenientes(int $caso): array {
@@ -73,7 +73,7 @@ function intervenientes(int $caso): array {
     foreach (linhas('SELECT c.*, e.fam, e.saldo, e.estado, e.completo, e.aviso, k.papel FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id AND i.caso_id=? LEFT JOIN enderecos e ON e.id=c.end_id LEFT JOIN caso_enderecos k ON k.end_id=c.end_id AND k.caso_id=i.caso_id ORDER BY c.id', [$caso]) as $c) $l[$c['inter_id']]['carteiras'][] = $c;
     return $l;
 }
-/** Quem se sabe ser titular de cada endereço do caso: ['rede|endereço' => 'Nome, Nome']. */
+/** Quem se sabe ser titular de cada endereço do processo: ['rede|endereço' => 'Nome, Nome']. */
 function titulares(int $caso): array {
     $r = []; foreach (linhas("SELECT c.rede, c.addr, COALESCE(NULLIF(i.nome,''),i.alcunha) n FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE i.caso_id=? AND c.rede IS NOT NULL ORDER BY i.id", [$caso]) as $x) $r[$x['rede'].'|'.$x['addr']][] = $x['n'];
     return array_map(fn($n) => implode(', ', array_unique($n)), $r);

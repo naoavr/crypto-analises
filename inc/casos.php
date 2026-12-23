@@ -28,7 +28,7 @@ function verificar_registo(): ?int {
     return null;
 }
 
-/* ---------- endereços e casos ---------- */
+/* ---------- endereços e processos ---------- */
 
 function criar_endereco(string $fam, int $rede, string $addr, ?int $limite = null): int {
     $id = valor('SELECT id FROM enderecos WHERE rede=? AND addr=?', [$rede, $addr]);
@@ -154,7 +154,7 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
         if (isset($terminais[$ele]) || ($u >= max($min, 1) && (count($por) > 1 || $c === 'sancao' || ($c && CATEGORIAS[$c][1] === 2)))) $entra[$ele] = $u;
     }
     arsort($entra); $entra = array_slice($entra, 0, 200, true);
-    $sin = []; // ligações com transações assinaladas neste caso
+    $sin = []; // ligações com transações assinaladas neste processo
     foreach (linhas("SELECT e.rede, e.addr, m.outro, m.dir, COUNT(DISTINCT m.txid) n FROM caso_tx t JOIN enderecos e ON e.rede=t.rede JOIN caso_enderecos k ON k.end_id=e.id AND k.caso_id=t.caso_id JOIN movimentos m ON m.end_id=e.id AND m.txid=t.txid WHERE t.caso_id=? AND t.motivo<>'afastada' AND m.dir<>'self' GROUP BY 1,2,3,4", [$caso]) as $s) {
         $eu = $s['rede'].'|'.$s['addr']; $ele = $s['rede'].'|'.$s['outro']; $k = $s['dir'] === 'out' ? "$eu>$ele" : "$ele>$eu"; $sin[$k] = max($sin[$k] ?? 0, (int)$s['n']);
         if (isset($pares[$ele])) $entra[$ele] ??= array_sum($pares[$ele]); // as assinaladas aparecem sempre, com qualquer filtro
@@ -184,7 +184,7 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
 /** Valor curto para o grafo: 4 casas chegam, exceto em quantias muito pequenas. */
 function arredondar(string $v): string { [$i, $d] = explode('.', $v); return ltrim(substr($d, 0, 4), '0') === '' ? $v : $i.'.'.substr($d, 0, 4); }
 
-/** Contrapartes partilhadas por dois ou mais endereços do caso. */
+/** Contrapartes partilhadas por dois ou mais endereços do processo. */
 function ligacoes_comuns(int $caso, int $max = 200): array {
     return linhas("SELECT e.rede, e.fam, m.outro, (SELECT k.papel FROM enderecos x JOIN caso_enderecos k ON k.end_id=x.id WHERE k.caso_id=c.caso_id AND x.rede=e.rede AND x.addr=m.outro) papel, COUNT(DISTINCT m.end_id) n, COUNT(DISTINCT m.txid) t, SUM(CASE WHEN m.dir='out' THEN m.usd END) v, SUM(CASE WHEN m.dir='in' THEN m.usd END) r, GROUP_CONCAT(DISTINCT m.end_id) quais
         FROM movimentos m JOIN caso_enderecos c ON c.end_id=m.end_id AND c.caso_id=? JOIN enderecos e ON e.id=m.end_id

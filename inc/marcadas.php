@@ -1,7 +1,7 @@
 <?php
 defined('IDDCHAIN') or exit;
 
-/* Transações assinaladas: o analista associa uma transação a um caso, com motivo e nota. Os dados essenciais ficam copiados, para não dependerem da análise. */
+/* Transações assinaladas: o analista associa uma transação a um processo, com motivo e nota. Os dados essenciais ficam copiados, para não dependerem da análise. */
 
 const MOTIVOS_TX = ['relevante' => 'Relevante', 'vitima' => 'Pagamento da vítima', 'suspeito' => 'Pagamento suspeito', 'divisao' => 'Divisão de fundos', 'mistura' => 'Passagem por mixer', 'saida' => 'Saída para exchange', 'chave' => 'Transação-chave', 'afastada' => 'Analisada e afastada'];
 
@@ -36,7 +36,7 @@ function assinalar(int $caso, string $txid, array $d, string $motivo, string $no
     return $nova;
 }
 
-/** Transações assinaladas de um caso, por data. Completa as que ainda estavam por confirmar ou sem valor em USD. */
+/** Transações assinaladas de um processo, por data. Completa as que ainda estavam por confirmar ou sem valor em USD. */
 function assinaladas(int $caso): array {
     foreach (linhas('SELECT * FROM caso_tx WHERE caso_id=? AND (conf=0 OR usd IS NULL)', [$caso]) as $x) {
         $e = (int)valor('SELECT id FROM enderecos WHERE rede=? AND addr=?', [$x['rede'], $x['addr']]);
@@ -46,7 +46,7 @@ function assinaladas(int $caso): array {
     return linhas('SELECT * FROM caso_tx WHERE caso_id=? ORDER BY quando, id', [$caso]);
 }
 
-/** Casos em que cada transação está assinalada: [rede|txid => [linhas]]. */
+/** Processos em que cada transação está assinalada: [rede|txid => [linhas]]. */
 function onde_assinaladas(array $txids): array {
     $r = []; $txids = array_values(array_unique($txids));
     foreach (array_chunk($txids, 400) as $l)
@@ -56,7 +56,7 @@ function onde_assinaladas(array $txids): array {
 function marcador(array $onde, int $rede, string $txid, int $end = 0): string {
     $h = '';
     foreach ($onde["$rede|$txid"] ?? [] as $x) $h .= '<a class="marca-e assinalada" href="'.url('caso', ['caso' => $x['caso_id'], 'aba' => 'transacoes']).'" title="'.e(MOTIVOS_TX[$x['motivo']].($x['nota'] !== '' ? ': '.$x['nota'] : '')).'">★ '.e(mb_strimwidth($x['ref'], 0, 22, '…')).'</a> ';
-    return '<div class="assinalar">'.$h.'<button type="button" class="ligacao" data-assinalar="'.e($txid).'" data-rede="'.$rede.'" data-end="'.$end.'">'.($h ? 'Outro caso' : 'Assinalar').'</button></div>';
+    return '<div class="assinalar">'.$h.'<button type="button" class="ligacao" data-assinalar="'.e($txid).'" data-rede="'.$rede.'" data-end="'.$end.'">'.($h ? 'Outro processo' : 'Assinalar').'</button></div>';
 }
 
 function tabela_assinaladas(array $l, int $caso, bool $papel = false): string {
@@ -69,7 +69,7 @@ function tabela_assinaladas(array $l, int $caso, bool $papel = false): string {
         $eu = $lado($x['addr'], 0); $ele = $lado($x['outro'], $x['n'] - 1);
         $h .= '<tr'.($x['motivo'] === 'afastada' ? ' class="falhou"' : '').'><td>'.data($x['quando']).($x['conf'] ? '' : '<small>por confirmar</small>').'<td>'.($x['dir'] === 'in' ? $ele : $eu).'<td>'.($x['dir'] === 'in' ? $eu : $ele).'<td class="n">'.n_qtd($x['qtd']).' '.e($x['ativo']).'<small>'.n_usd($x['usd']).'</small><td class="quebra nota-tx"><b>'.e(MOTIVOS_TX[$x['motivo']]).'</b>'.($x['nota'] !== '' ? '<small>'.nl2br(e($x['nota'])).'</small>' : '').'<small class="t3">'.e($x['quem']).', '.data($x['criado']).'</small>'
             .'<td><a class="mono'.($papel ? ' quebra' : '').'" href="'.e(link_tx((int)$x['rede'], $x['txid'])).'" target="_blank" rel="noreferrer noopener" title="'.e($x['txid']).'">'.e($papel ? $x['txid'] : substr($x['txid'], 0, 12).'…').'</a><small>'.e(REDES[$x['rede']][0]).'</small>'
-            .($papel ? '' : '<td class="acoes pilha"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do caso?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
+            .($papel ? '' : '<td class="acoes pilha"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do processo?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
     }
     return $h.'</tbody></table></div>';
 }
@@ -80,9 +80,9 @@ function janela_assinalar(?int $atual): string {
     foreach ($c as $x) $o .= '<option value="'.$x['id'].'"'.($x['id'] === $atual ? ' selected' : '').'>'.e(mb_strimwidth($x['ref'].' · '.$x['titulo'], 0, 60, '…')).'</option>';
     $m = ''; foreach (MOTIVOS_TX as $k => $t) $m .= '<option value="'.$k.'">'.$t.'</option>';
     return '<dialog id="janela-tx" aria-labelledby="t-tx"><form method="post" class="form" action="'.url('assinalar').'">'.campo_csrf().'<input type="hidden" name="rede"><input type="hidden" name="end"><input type="hidden" name="volta" value="'.e($_SERVER['QUERY_STRING'] ?? '').'"><h2 id="t-tx">Assinalar transação</h2>'
-        .'<label>Transação (hash)<input name="txid" class="mono" autocomplete="off" spellcheck="false" required></label><label>Caso ou processo<select name="para_caso">'.$o.'<option value="novo"'.($c ? '' : ' selected').'>Criar um caso novo…</option></select></label>'
-        .'<div class="linha" data-novo-caso'.($c ? ' hidden' : '').'><label>Título do caso novo<input name="titulo" maxlength="200"></label><label>N.º do processo<input name="ref" maxlength="60" placeholder="Automático"></label></div>'
-        .'<label>Motivo<select name="motivo">'.$m.'</select></label><label>Nota<textarea name="nota" rows="3" maxlength="4000" placeholder="Porque é que esta transação interessa ao processo?"></textarea></label><label class="caixa" data-juntar><input type="checkbox" name="juntar" value="1" checked> Juntar também o endereço ao caso, para guardar as provas</label><div class="acoes"><button>Assinalar</button><button type="button" class="leve" data-fecha>Cancelar</button></div></form></dialog>';
+        .'<label>Transação (hash)<input name="txid" class="mono" autocomplete="off" spellcheck="false" required></label><label>Processo<select name="para_caso">'.$o.'<option value="novo"'.($c ? '' : ' selected').'>Criar um processo novo…</option></select></label>'
+        .'<div class="linha" data-novo-caso'.($c ? ' hidden' : '').'><label>Título do processo novo<input name="titulo" maxlength="200"></label><label>N.º do processo<input name="ref" maxlength="60" placeholder="Automático"></label></div>'
+        .'<label>Motivo<select name="motivo">'.$m.'</select></label><label>Nota<textarea name="nota" rows="3" maxlength="4000" placeholder="Porque é que esta transação interessa ao processo?"></textarea></label><label class="caixa" data-juntar><input type="checkbox" name="juntar" value="1" checked> Juntar também o endereço ao processo, para guardar as provas</label><div class="acoes"><button>Assinalar</button><button type="button" class="leve" data-fecha>Cancelar</button></div></form></dialog>';
 }
 function csv_assinaladas($f, int $caso): void {
     fwrite($f, "\xEF\xBB\xBF"); linha_csv($f, ['Data UTC', 'Rede', 'Transação', 'De', 'Para', 'Outros participantes', 'Ativo', 'Quantidade', 'USD à data', 'Confirmada', 'Motivo', 'Nota', 'Assinalada por', 'Assinalada em (UTC)']);

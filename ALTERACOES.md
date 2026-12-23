@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.9.2
+- "Caso" passa a "processo" em toda a plataforma, no relatório e no pacote de provas.
+
 ## 0.9.1
 - A página de entrada e o instalador passam a usar as cores da plataforma: azul-marinho e azul sobre fundo claro.
 

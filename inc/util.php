@@ -40,7 +40,7 @@ const CATEGORIAS = [
 function e(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function agora(int $mais = 0): string { return gmdate('Y-m-d H:i:s', time() + $mais); }
 function url(string $p, array $a = []): string {
-    if (!empty($GLOBALS['caso_ctx']) && in_array($p, ['ver', 'csv', 'acao'], true)) $a += ['caso' => $GLOBALS['caso_ctx']]; // mantém o caso ao navegar
+    if (!empty($GLOBALS['caso_ctx']) && in_array($p, ['ver', 'csv', 'acao'], true)) $a += ['caso' => $GLOBALS['caso_ctx']]; // mantém o processo ao navegar
     return 'index.php?'.http_build_query(['p' => $p] + $a);
 }
 function ir(string $u): never { header("Location: $u"); exit; }

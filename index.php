@@ -45,7 +45,7 @@ if (in_array($p, ['utilizadores', 'definicoes', 'atualizar'], true) && !e_admin(
 $caso = null;
 if ($cid = (int)($_POST['caso'] ?? $_GET['caso'] ?? 0)) {
     $caso = meu_caso($cid);
-    if (!$caso) { aviso('Esse caso não existe na sua área de trabalho.', 'erro'); ir('index.php'); }
+    if (!$caso) { aviso('Esse processo não existe na sua área de trabalho.', 'erro'); ir('index.php'); }
     $GLOBALS['caso_ctx'] = $cid;
 }
 $de_volta = $caso ? url('caso', ['caso' => $cid]) : url('enderecos');
@@ -70,24 +70,24 @@ case 'analisar':
         foreach ($redes as $r) {
             $ids[] = $id = criar_endereco($fam, $r, $addr);
             if ($caso) refrescar_antigo($id); else guardar_end($id);
-            if ($caso && juntar_ao_caso($cid, $id, (string)($_POST['papel'] ?? ''))) registar('Endereço junto ao caso', REDES[$r][0].' '.$addr, $cid);
+            if ($caso && juntar_ao_caso($cid, $id, (string)($_POST['papel'] ?? ''))) registar('Endereço junto ao processo', REDES[$r][0].' '.$addr, $cid);
             elseif (!$caso) registar('Endereço analisado', REDES[$r][0].' '.$addr);
         }
         ir($caso && !empty($_POST['ficar']) ? url('caso', ['caso' => $cid]) : url('ver', ['id' => $ids[0]]));
     } catch (InvalidArgumentException $x) { aviso($x->getMessage(), 'erro'); ir($de_volta); }
 
 case 'casos':
-    if ($post && isset($_POST['demo'])) { // caso real e público, para conhecer a ferramenta
+    if ($post && isset($_POST['demo'])) { // processo real e público, para conhecer a ferramenta
         if (!rede_ativa(0)) { aviso('A demonstração usa a rede Bitcoin, que está desativada.', 'erro'); ir('index.php'); } $n = criar_caso('DEMO', 'WannaCry, 2017 (demonstração)', 'Endereços públicos usados para receber os resgates do ransomware WannaCry, em maio de 2017. Dados reais da blockchain.'); $prim = null;
         foreach (['13AM4VW2dhxYgXeQepoHkHSQuy6NgaEb94', '12t9YDPgwueZ9NyMgw519p7AA8isjr6SMw', '115p7UMMngoj1pMvkpHijcRdfJNXj6LrLn'] as $x) { $i = criar_endereco('btc', 0, $x); juntar_ao_caso($n, $i, 'suspeito'); $prim ??= $i; }
         criar_rastreio($n, linha('SELECT * FROM enderecos WHERE id=?', [$prim]), 'out', 2, 3, 500);
-        registar('Caso de demonstração criado', '', $n); ir(url('caso', ['caso' => $n]));
+        registar('Processo de demonstração criado', '', $n); ir(url('caso', ['caso' => $n]));
     }
     if ($post) {
         $t = trim((string)($_POST['titulo'] ?? ''));
-        if ($t === '') { aviso('Indique o título do caso.', 'erro'); ir('index.php'); }
+        if ($t === '') { aviso('Indique o título do processo.', 'erro'); ir('index.php'); }
         $n = criar_caso((string)($_POST['ref'] ?? ''), $t, (string)($_POST['descricao'] ?? ''));
-        registar('Caso criado', $t, $n); ir(url('caso', ['caso' => $n]));
+        registar('Processo criado', $t, $n); ir(url('caso', ['caso' => $n]));
     }
     $vista = 'casos'; break;
 
@@ -96,10 +96,10 @@ case 'novo_caso':
     if ($post) {
         $form = $_POST; $form['i'] = array_filter((array)($_POST['i'] ?? []), fn($x) => is_array($x) && array_filter(array_diff_key($x, array_flip(['qualidade', 'tipo', 'redes', 'doc_tipo'])), fn($y) => is_string($y) && trim($y) !== '')); // blocos deixados em branco não contam
         try {
-            if (trim((string)($_POST['titulo'] ?? '')) === '') throw new InvalidArgumentException('Indique o título do caso.');
+            if (trim((string)($_POST['titulo'] ?? '')) === '') throw new InvalidArgumentException('Indique o título do processo.');
             if (count($form['i']) > 50) throw new InvalidArgumentException('São aceites até 50 intervenientes de cada vez.');
             $l = array_map('ler_interveniente', $form['i']); // primeiro valida-se tudo: ou fica completo, ou nada é criado
-            $n = criar_caso((string)($_POST['ref'] ?? ''), (string)$_POST['titulo'], (string)($_POST['descricao'] ?? '')); registar('Caso criado', trim((string)$_POST['titulo']), $n);
+            $n = criar_caso((string)($_POST['ref'] ?? ''), (string)$_POST['titulo'], (string)($_POST['descricao'] ?? '')); registar('Processo criado', trim((string)$_POST['titulo']), $n);
             foreach ($l as [$d, $c, $av]) { gravar_interveniente($n, 0, $d, $c); foreach ($av as $x) aviso($x, 'erro'); }
             ir(url('caso', ['caso' => $n] + ($l ? ['aba' => 'intervenientes'] : [])));
         } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); }
@@ -147,16 +147,16 @@ case 'assinalar':
     if (!$d) { aviso(str_starts_with($tx, '0x') ? 'Essa transação não está nas análises. Nas redes 0x, analise primeiro um dos endereços envolvidos.' : 'Essa transação não foi encontrada na rede Bitcoin, ou não tem endereços identificáveis.', 'erro'); ir($volta); }
     if (($_POST['para_caso'] ?? '') === 'novo') {
         $t = mb_substr(trim((string)($_POST['titulo'] ?? '')), 0, 200); $ref = mb_substr(trim((string)($_POST['ref'] ?? '')), 0, 60);
-        if ($t === '') { aviso('Indique o título do caso novo.', 'erro'); ir($volta); }
+        if ($t === '') { aviso('Indique o título do processo novo.', 'erro'); ir($volta); }
         $n = criar_caso($ref, $t);
-        registar('Caso criado', $t, $n);
+        registar('Processo criado', $t, $n);
     } else $n = (int)($_POST['para_caso'] ?? 0);
     $c = meu_caso($n);
-    if (!$c || $c['estado'] !== 'aberto') { aviso($c ? 'Esse caso está fechado.' : 'Esse caso já não existe.', 'erro'); ir($volta); }
+    if (!$c || $c['estado'] !== 'aberto') { aviso($c ? 'Esse processo está fechado.' : 'Esse processo já não existe.', 'erro'); ir($volta); }
     $nova = assinalar($n, $tx, $d, (string)($_POST['motivo'] ?? ''), (string)($_POST['nota'] ?? ''));
     registar($nova ? 'Transação assinalada' : 'Transação assinalada alterada', $tx.': '.(MOTIVOS_TX[$_POST['motivo'] ?? ''] ?? MOTIVOS_TX['relevante']).(trim((string)($_POST['nota'] ?? '')) !== '' ? '. '.mb_substr(trim((string)$_POST['nota']), 0, 500) : ''), $n);
-    if (!empty($_POST['juntar'])) { $ei = $d['end_id'] ?: criar_endereco($d['rede'] ? 'evm' : 'btc', (int)$d['rede'], $d['addr']); refrescar_antigo((int)$ei); if (juntar_ao_caso($n, (int)$ei)) registar('Endereço junto ao caso', REDES[$d['rede']][0].' '.$d['addr'], $n); }
-    aviso(($nova ? 'Transação assinalada no caso ' : 'Alteração guardada no caso ').$c['ref'].'.'); ir($volta);
+    if (!empty($_POST['juntar'])) { $ei = $d['end_id'] ?: criar_endereco($d['rede'] ? 'evm' : 'btc', (int)$d['rede'], $d['addr']); refrescar_antigo((int)$ei); if (juntar_ao_caso($n, (int)$ei)) registar('Endereço junto ao processo', REDES[$d['rede']][0].' '.$d['addr'], $n); }
+    aviso(($nova ? 'Transação assinalada no processo ' : 'Alteração guardada no processo ').$c['ref'].'.'); ir($volta);
 case 'caso_acao':
     if (!$post || !$caso) ir($de_volta);
     $e = linha('SELECT e.*, c.papel FROM enderecos e JOIN caso_enderecos c ON c.end_id=e.id AND c.caso_id=? WHERE e.id=?', [$cid, (int)($_POST['id'] ?? 0)]);
@@ -169,7 +169,7 @@ case 'caso_acao':
         case 'retirar':
             if (!$e) break;
             if (valor("SELECT 1 FROM rastreio_nos n JOIN rastreios r ON r.id=n.rastreio_id WHERE r.caso_id=? AND r.estado='ativo' AND n.end_id=?", [$cid, $e['id']])) { aviso('Esse endereço está num rastreio em curso.', 'erro'); break; }
-            guardar_end((int)$e['id']); q('DELETE FROM caso_enderecos WHERE caso_id=? AND end_id=?', [$cid, $e['id']]); registar('Endereço retirado do caso', $e['addr'], $cid); aviso('Endereço retirado do caso. A análise mantém-se em Endereços.'); break;
+            guardar_end((int)$e['id']); q('DELETE FROM caso_enderecos WHERE caso_id=? AND end_id=?', [$cid, $e['id']]); registar('Endereço retirado do processo', $e['addr'], $cid); aviso('Endereço retirado do processo. A análise mantém-se em Endereços.'); break;
         case 'rastrear':
             if (!$e) break;
             $s = $_POST['sentido'] === 'in' ? 'in' : 'out'; $sa = max(1, min(6, (int)$_POST['saltos'])); $ra = max(1, min(5, (int)$_POST['ramos'])); $mi = max(1, (float)$_POST['min']);
@@ -180,17 +180,17 @@ case 'caso_acao':
         case 'mostrar': q('UPDATE grafo_nos SET oculto=0 WHERE caso_id=?', [$cid]); break;
         case 'dados':
             q('UPDATE casos SET ref=?,titulo=?,descricao=?,estado=? WHERE id=?', [mb_substr(trim((string)$_POST['ref']), 0, 60), mb_substr(trim((string)$_POST['titulo']) ?: $caso['titulo'], 0, 200), mb_substr(trim((string)$_POST['descricao']), 0, 10000), $_POST['estado'] === 'fechado' ? 'fechado' : 'aberto', $cid]);
-            registar('Dados do caso alterados', '', $cid); aviso('Dados do caso guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
+            registar('Dados do processo alterados', '', $cid); aviso('Dados do processo guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
         case 'inter_apagar': case 'cart_apagar': case 'cart_analisar':
             $voltar = url('caso', ['caso' => $cid, 'aba' => 'intervenientes']);
-            if ($_POST['acao'] === 'inter_apagar') { if (q('DELETE FROM intervenientes WHERE id=? AND caso_id=?', [(int)($_POST['inter'] ?? 0), $cid])->rowCount()) { registar('Interveniente apagado', 'n.º '.(int)$_POST['inter'], $cid); aviso('Interveniente apagado. Os endereços continuam no caso.'); } break; }
+            if ($_POST['acao'] === 'inter_apagar') { if (q('DELETE FROM intervenientes WHERE id=? AND caso_id=?', [(int)($_POST['inter'] ?? 0), $cid])->rowCount()) { registar('Interveniente apagado', 'n.º '.(int)$_POST['inter'], $cid); aviso('Interveniente apagado. Os endereços continuam no processo.'); } break; }
             $k = linha('SELECT c.* FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE c.id=? AND i.caso_id=?', [(int)($_POST['cart'] ?? 0), $cid]); if (!$k) break;
             if ($_POST['acao'] === 'cart_apagar') { q('DELETE FROM inter_carteiras WHERE id=?', [$k['id']]); registar('Carteira desligada de interveniente', "n.º {$k['inter_id']}: {$k['addr']}", $cid); aviso('Carteira desligada do interveniente.'); }
             else { try { exigir_rede((int)$k['rede']); analisar_carteira($cid, (int)$k['id']); } catch (InvalidArgumentException $x) { aviso($x->getMessage(), 'erro'); } }
             break;
         case 'desassinalar':
             $voltar = url('caso', ['caso' => $cid, 'aba' => 'transacoes']); $t = linha('SELECT * FROM caso_tx WHERE id=? AND caso_id=?', [(int)($_POST['tx'] ?? 0), $cid]);
-            if ($t) { q('DELETE FROM caso_tx WHERE id=?', [$t['id']]); registar('Transação retirada do caso', $t['txid'], $cid); aviso('Transação retirada do caso.'); }
+            if ($t) { q('DELETE FROM caso_tx WHERE id=?', [$t['id']]); registar('Transação retirada do processo', $t['txid'], $cid); aviso('Transação retirada do processo.'); }
             break;
         case 'conclusoes':
             q('UPDATE casos SET conclusoes=? WHERE id=?', [mb_substr((string)$_POST['conclusoes'], 0, 50000), $cid]); registar('Conclusões alteradas', '', $cid); aviso('Conclusões guardadas.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'relatorio']); break;
@@ -199,9 +199,9 @@ case 'caso_acao':
             set_time_limit(600);
             try { [$f, $h] = pacote_prova($caso); } catch (RuntimeException $x) { registar('Falha na exportação de provas', $x->getMessage(), $cid); aviso($x->getMessage(), 'erro'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'provas']); break; }
             registar('Provas exportadas', "SHA-256 do manifesto: $h", $cid); session_write_close();
-            header('Content-Type: application/zip'); header('Content-Length: '.filesize($f)); header('Content-Disposition: attachment; filename="provas_caso_'.$cid.'_'.gmdate('Ymd_Hi').'.zip"');
+            header('Content-Type: application/zip'); header('Content-Length: '.filesize($f)); header('Content-Disposition: attachment; filename="provas_processo_'.$cid.'_'.gmdate('Ymd_Hi').'.zip"');
             readfile($f); unlink($f); exit;
-        case 'apagar': q('INSERT OR IGNORE INTO meus_enderecos (user_id,end_id,criado) SELECT ?,end_id,? FROM caso_enderecos WHERE caso_id=?', [dono(), agora(), $cid]); q('DELETE FROM casos WHERE id=?', [$cid]); registar('Caso apagado', $caso['ref'].' '.$caso['titulo'], $cid); aviso('Caso apagado. As análises mantêm-se em Endereços.'); ir('index.php');
+        case 'apagar': q('INSERT OR IGNORE INTO meus_enderecos (user_id,end_id,criado) SELECT ?,end_id,? FROM caso_enderecos WHERE caso_id=?', [dono(), agora(), $cid]); q('DELETE FROM casos WHERE id=?', [$cid]); registar('Processo apagado', $caso['ref'].' '.$caso['titulo'], $cid); aviso('Processo apagado. As análises mantêm-se em Endereços.'); ir('index.php');
     }
     ir($voltar);
 
@@ -220,10 +220,10 @@ case 'ver': case 'csv': case 'acao':
             case 'nota': q('INSERT INTO meus_enderecos (user_id,end_id,nota,criado) VALUES (?,?,?,?) ON CONFLICT(user_id,end_id) DO UPDATE SET nota=excluded.nota', [dono(), $a['id'], mb_substr((string)$_POST['nota'], 0, 10000), agora()]); aviso('Nota guardada.'); break;
             case 'juntar':
                 $j = (int)($_POST['novo_caso'] ?? 0);
-                if (meu_caso($j)) { if (juntar_ao_caso($j, (int)$a['id'])) registar('Endereço junto ao caso', $a['addr'], $j); ir(url('caso', ['caso' => $j])); }
+                if (meu_caso($j)) { if (juntar_ao_caso($j, (int)$a['id'])) registar('Endereço junto ao processo', $a['addr'], $j); ir(url('caso', ['caso' => $j])); }
                 break;
             case 'apagar':
-                if ($c = valor('SELECT GROUP_CONCAT(c.ref,\', \') FROM caso_enderecos k JOIN casos c ON c.id=k.caso_id WHERE k.end_id=? AND c.user_id=?', [$a['id'], dono()])) { aviso("Não é possível apagar: o endereço faz parte de: $c. Retire-o primeiro do caso.", 'erro'); break; }
+                if ($c = valor('SELECT GROUP_CONCAT(c.ref,\', \') FROM caso_enderecos k JOIN casos c ON c.id=k.caso_id WHERE k.end_id=? AND c.user_id=?', [$a['id'], dono()])) { aviso("Não é possível apagar: o endereço faz parte de: $c. Retire-o primeiro do processo.", 'erro'); break; }
                 foreach (['meus_enderecos', 'vigias'] as $tb) q("DELETE FROM $tb WHERE end_id=? AND user_id=?", [$a['id'], dono()]); limpar_ends([$a['id']]); registar('Análise apagada', $a['addr']); aviso('Análise apagada.'); ir(url('enderecos'));
         }
         ir(url('ver', ['id' => $a['id']]));
