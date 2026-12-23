@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.5.0
+- Novo tema "sala de operações": fundo noturno, com o rasto do dinheiro em ciano. O relatório mantém-se em papel branco.
+
 ## 0.4.0
 - Novo aspeto: barra lateral grafite, área de trabalho clara, tipo de letra próprio e cores reservadas a estados e alertas.
 - Página de casos com indicadores, contactos graves e atividade recente.

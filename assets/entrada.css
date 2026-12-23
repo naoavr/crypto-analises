@@ -1,4 +1,4 @@
-.porta{--f:#f3f4f5;--c:#fff;--t:#121416;--s:#575e64;--l:#cfd4d7;--a:#121416;--ac:#fff;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
+.porta{color-scheme:light;--g2:#a8231c;--g2f:#fbe9e7;--g1:#7d5200;--g1f:#fbf0d9;--p:#121416;--f:#f3f4f5;--c:#fff;--t:#121416;--s:#575e64;--l:#cfd4d7;--a:#121416;--ac:#fff;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
 .porta canvas{position:fixed;inset:0;width:100%;height:100%}
 .porta header{position:relative;padding:40px 5vw 0;pointer-events:none}.porta header img{display:block;height:76px;width:auto}
 .porta main{position:relative;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:6vw;align-items:center;padding:32px 5vw 72px;pointer-events:none}
@@ -16,3 +16,4 @@
 @media(max-width:1100px){.instalador main{grid-template-columns:minmax(0,1fr)}.verifica{max-width:none}}
 @media(max-width:560px){.verifica li{grid-template-columns:26px minmax(0,1fr)}.verifica span{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.verifica .espera::before{animation:none}}
+.porta input:not([type=checkbox]){background:#fff}.porta ::placeholder{color:#6b7278}
