@@ -1,5 +1,12 @@
 # Alterações
 
+## 0.3.2
+- Instalador refeito: verificação do servidor e das ligações, pasta da base de dados fora do site por omissão.
+- Corrigido: faltavam preços anteriores a 2018, o que deixava totais em USD errados e parava rastreios. As análises afetadas são recalculadas sozinhas.
+- Aviso quando falta o preço de algum movimento.
+- Grafo legível com muitos endereços no mesmo nível.
+- O estilo e o logótipo renovam-se no browser a cada versão.
+
 ## 0.3.1
 - Página de entrada em tons claros, com brancos, cinzas e pretos, e rede animada em profundidade.
 - Logótipo NAO.

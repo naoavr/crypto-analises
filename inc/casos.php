@@ -76,7 +76,7 @@ function passo_rastreio(): bool {
     $total = array_sum(array_column($l, 'u'));
     $cj = array_filter($l, fn($x) => $x['cj']);
     $l = array_values(array_filter($l, fn($x) => !$x['cj'] && $x['u'] >= $n['min_usd'] && !in_array($x['outro'], ESPECIAIS, true)));
-    if (!$l) return $fim($cj ? 'coinjoin' : 'sem_saidas');
+    if (!$l) return $fim($cj ? 'coinjoin' : (sem_preco((int)$n['end_id']) ? 'sem_preco' : 'sem_saidas'));
     $seg = array_slice($l, 0, (int)$n['ramos']); $ident = identificar($n['fam'], array_column($seg, 'outro'));
     $ja = (int)valor('SELECT COUNT(*) FROM rastreio_nos WHERE rastreio_id=?', [$n['rastreio_id']]);
     transacao(function () use ($seg, $ident, $n, $ja, $fim, $l, $total) {
@@ -99,7 +99,7 @@ function passo_rastreio(): bool {
 function motivo(array $n, array $ident): string {
     return match ($n['motivo']) {
         '' => 'A recolher', 'seguido' => 'Seguido: '.$n['detalhe'], 'limite' => 'Limite de saltos atingido', 'sem_saidas' => $n['sentido'] === 'out' ? 'Sem saídas acima do mínimo: os fundos podem continuar aqui' : 'Sem entradas acima do mínimo',
-        'coinjoin' => 'CoinJoin: rasto interrompido', 'movimentado' => 'Muito movimento, provável serviço ('.$n['detalhe'].')', 'teto' => 'Parou: limite de 60 endereços por rastreio',
+        'sem_preco' => 'Parou: faltam preços para avaliar os movimentos. Atualize o endereço e repita', 'coinjoin' => 'CoinJoin: rasto interrompido', 'movimentado' => 'Muito movimento, provável serviço ('.$n['detalhe'].')', 'teto' => 'Parou: limite de 60 endereços por rastreio',
         'erro' => 'Falha na recolha: '.$n['detalhe'], 'servico' => ($c = categoria($ident)) === 'sancao' ? 'Endereço sancionado' : 'Entrou em: '.(CATEGORIAS[$c][0] ?? 'serviço'), default => $n['motivo'],
     };
 }
@@ -137,7 +137,7 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
     foreach ($maiores as $l) { arsort($l); foreach (array_slice($l, 0, $top, true) as $k => $u) if ($u >= $min) $entra[$k] = $u; }
     foreach ($pares as $ele => $por) {
         $u = array_sum($por); $c = categoria($id_de($ele));
-        if (isset($terminais[$ele]) || ($u >= $min && (count($por) > 1 || $c === 'sancao' || ($c && CATEGORIAS[$c][1] === 2)))) $entra[$ele] = $u;
+        if (isset($terminais[$ele]) || ($u >= max($min, 1) && (count($por) > 1 || $c === 'sancao' || ($c && CATEGORIAS[$c][1] === 2)))) $entra[$ele] = $u;
     }
     arsort($entra); $entra = array_slice($entra, 0, 200, true);
     $pos = []; foreach (linhas('SELECT * FROM grafo_nos WHERE caso_id=?', [$caso]) as $x) $pos[$x['chave']] = $x;

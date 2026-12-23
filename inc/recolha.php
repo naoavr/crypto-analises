@@ -248,17 +248,19 @@ function ler_evm(array $l, array $a, string $acao, array &$ord): array {
 function passo_precos(array $a, array $p): array {
     try {
         foreach (linhas('SELECT preco_id, DATE(MIN(quando)) a, DATE(MAX(quando)) b FROM movimentos WHERE end_id=? AND preco_id IS NOT NULL AND usd IS NULL AND pos=1 GROUP BY preco_id', [$a['id']]) as $r) {
-            $ini = max(strtotime($r['a']), strtotime('2013-04-28')); $fim = strtotime($r['b']);
+            $ini = max(strtotime($r['a']), strtotime('2010-07-18')); $fim = strtotime($r['b']);
             for ($t = $ini; $t <= $fim; $t += 365 * 86400) {
                 $ate = min($fim, $t + 364 * 86400); $dias = intdiv($ate - $t, 86400) + 1; $k = $r['preco_id'].gmdate('Ymd', $t);
                 if (in_array($k, $p['px'] ?? [], true)) continue;
                 $ha = (int)valor('SELECT COUNT(*) FROM precos WHERE preco_id=? AND dia BETWEEN ? AND ?', [$r['preco_id'], gmdate('Y-m-d', $t), gmdate('Y-m-d', $ate)]);
                 if ($ha >= $dias) continue;
                 $id = 'coingecko:'.$r['preco_id'];
-                $j = obter_json(rtrim(def('precos_url', 'https://coins.llama.fi'), '/').'/chart/'.$id.'?'.http_build_query(['start' => $t + 43200, 'span' => $dias, 'period' => '1d']));
-                transacao(function () use ($j, $id, $r) {
-                    foreach ($j['coins'][$id]['prices'] ?? [] as $x) q('REPLACE INTO precos VALUES (?,?,?)', [$r['preco_id'], gmdate('Y-m-d', (int)$x['timestamp']), (float)$x['price']]);
+                $j = obter_json(rtrim(def('precos_url', 'https://coins.llama.fi'), '/').'/chart/'.$id.'?'.http_build_query(['start' => $t, 'span' => $dias, 'period' => '1d', 'searchWidth' => 43200]));
+                // o histórico antigo só existe à meia-noite; o dia vem da posição, porque a hora exata pode cair ligeiramente antes
+                transacao(function () use ($j, $id, $r, $t) {
+                    foreach ($j['coins'][$id]['prices'] ?? [] as $x) q('REPLACE INTO precos VALUES (?,?,?)', [$r['preco_id'], gmdate('Y-m-d', $t + 86400 * (int)round(($x['timestamp'] - $t) / 86400)), (float)$x['price']]);
                 });
+                if ($r['preco_id'] === 'bitcoin' && count($j['coins'][$id]['prices'] ?? []) < $dias && !in_array('btc_antigo', $p['px'] ?? [], true)) { precos_btc_antigos(); $p['px'][] = 'btc_antigo'; }
                 $p['px'][] = $k;
                 return $p;
             }
@@ -272,9 +274,16 @@ function passo_precos(array $a, array $p): array {
         if ($x instanceof PDOException) throw $x;
         $p['aviso'] = 'Faltam valores em USD: '.mb_substr($x->getMessage(), 0, 200);
     }
-    q('UPDATE movimentos SET usd=(SELECT ROUND(CAST(movimentos.qtd AS REAL)*x.usd,2) FROM precos x WHERE x.preco_id=movimentos.preco_id AND x.dia=DATE(movimentos.quando)) WHERE end_id=? AND usd IS NULL AND preco_id IS NOT NULL', [$a['id']]);
+    q('UPDATE movimentos SET usd=(SELECT ROUND(CAST(movimentos.qtd AS REAL)*x.usd,2) FROM precos x WHERE x.preco_id=movimentos.preco_id AND x.dia BETWEEN DATE(movimentos.quando,\'-3 days\') AND DATE(movimentos.quando) ORDER BY x.dia DESC LIMIT 1) WHERE end_id=? AND usd IS NULL AND preco_id IS NOT NULL', [$a['id']]);
+    if (!isset($p['aviso']) && ($n = sem_preco((int)$a['id']))) $p['aviso'] = 'Falta o preço de '.n_int($n).' movimento(s): os totais em USD estão incompletos.';
     $p['fase'] = 'fim';
     return $p;
+}
+function sem_preco(int $end): int { return (int)valor('SELECT COUNT(*) FROM movimentos WHERE end_id=? AND preco_id IS NOT NULL AND usd IS NULL AND pos=1 AND falhou=0', [$end]); }
+/** Segunda fonte para a Bitcoin: preço médio diário desde 2010. Só preenche dias em falta. */
+function precos_btc_antigos(): void {
+    $j = obter_json('https://api.blockchain.info/charts/market-price?timespan=all&sampled=false&format=json');
+    transacao(function () use ($j) { foreach ($j['values'] ?? [] as $x) if ($x['y'] > 0) q('INSERT OR IGNORE INTO precos VALUES (?,?,?)', ['bitcoin', gmdate('Y-m-d', (int)$x['x']), (float)$x['y']]); });
 }
 
 /* ---------- Dados de referência: etiquetas públicas e lista OFAC ---------- */

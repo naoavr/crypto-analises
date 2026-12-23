@@ -39,8 +39,16 @@
         let ant = -Infinity; const p = l.map(k => ant = Math.max(m.get(k), ant + 1)); const desvio = l.reduce((t, k, j) => t + p[j] - m.get(k), 0) / l.length;
         l.forEach((k, j) => ord.set(k, p[j] - desvio));
       }
+      // um nível com muitos endereços reparte-se por várias colunas, para o grafo caber no ecrã
+      const MAX = 12, larg = c => Math.ceil(col.get(c).length / MAX) * (L + 34) - 34, x0 = new Map([[0, 0]]), xs = new Map();
+      for (const c of cols.filter(c => c > 0)) x0.set(c, x0.get(c - 1) + larg(c - 1) + DX - L);
+      for (const c of cols.filter(c => c < 0).reverse()) x0.set(c, x0.get(c + 1) - (DX - L) - larg(c));
+      for (const c of cols) {
+        const l = col.get(c), q = Math.ceil(l.length / MAX), lin = Math.ceil(l.length / q), meio = l.reduce((t, k) => t + ord.get(k), 0) / l.length;
+        l.forEach((k, j) => { xs.set(k, x0.get(c) + j % q * (L + 34)); if (q > 1) ord.set(k, meio + Math.floor(j / q) - (lin - 1) / 2 + (j % q) / q); });
+      }
       const ys = [...ord.values()], min = Math.min(...ys), max = Math.max(...ys);
-      for (const [k, y] of ord) { const n = nos.get(k); if (n.x == null) { n.x = nivel.get(k) * DX; n.y = base + (y - min) * DY; } }
+      for (const [k, y] of ord) { const n = nos.get(k); if (n.x == null) { n.x = xs.get(k); n.y = base + (y - min) * DY; } }
       base += (max - min + 1.6) * DY;
     }
   }

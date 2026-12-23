@@ -7,3 +7,12 @@
 .porta .form label{font-size:15px}.porta input:not([type=checkbox]){min-height:48px;margin-top:6px;border-color:#aab1b6;font-size:16px}.porta .form>button{align-self:stretch;min-height:50px;font-size:16px}.porta button:hover{background:#363b40}
 .porta .aviso.erro{background:#fbe9e7;color:#8f1d17}
 @media(max-width:860px){.porta header{padding:24px 20px 0}.porta header img{height:58px}.porta main{grid-template-columns:minmax(0,1fr);align-content:center;gap:32px;padding:24px 20px 40px}.porta form{padding:22px}}
+.instalador header{display:flex;justify-content:space-between;align-items:center}.instalador header span{color:var(--s)}
+.instalador main{grid-template-columns:minmax(0,1fr) minmax(0,560px);padding-top:12px;padding-bottom:36px}.instalador h1{font-size:clamp(40px,5vw,92px)}
+.instalador form{gap:13px;padding:26px 30px}.instalador h2{margin:0;font-size:18px}.instalador form h2:not(:first-of-type){margin-top:12px;padding-top:22px;border-top:1px solid var(--l)}.instalador .form .dica{margin-top:-8px;font-size:13.5px}.instalador .form a{color:var(--t)}.instalador .form label small{display:inline;margin:0;font-size:inherit;color:inherit}.instalador .form>button{margin-top:10px}
+.ver-senha:not([hidden]){display:flex;align-items:center;gap:8px}.porta .ver-senha input{margin:0;width:17px;height:17px;accent-color:var(--a)}
+.verifica{list-style:none;margin:36px 0 0;padding:0;max-width:640px;pointer-events:auto}.verifica li{display:grid;grid-template-columns:26px 220px minmax(0,1fr);align-items:baseline;padding:11px 14px;background:#fff}.verifica li:first-child{border-radius:8px 8px 0 0}.verifica li:last-child{border-radius:0 0 8px 8px}.verifica li+li{border-top:1px solid var(--l)}.verifica b{font-weight:600}.verifica span{color:var(--s);overflow-wrap:anywhere}
+.verifica li::before{content:"";align-self:center;width:11px;height:11px;border-radius:50%;background:var(--t)}.verifica .aten::before{background:#fff;border:3px solid #7b8288}.verifica .nao::before{background:#b3261e}.verifica .nao span{color:#8f1d17}.verifica .espera::before{background:#aab1b6;animation:pisca .7s infinite alternate}
+@media(max-width:1100px){.instalador main{grid-template-columns:minmax(0,1fr)}.verifica{max-width:none}}
+@media(max-width:560px){.verifica li{grid-template-columns:26px minmax(0,1fr)}.verifica span{grid-column:2}}
+@media(prefers-reduced-motion:reduce){.verifica .espera::before{animation:none}}

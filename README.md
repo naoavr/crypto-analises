@@ -4,12 +4,12 @@ Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstr
 
 ## Instalar
 1. Descarregar `nao-crypto-analises-X.Y.Z.zip` da [release mais recente](https://github.com/naoavr/crypto-analises/releases/latest), extrair para a raiz do site e abrir o domínio no browser. Faça-o de seguida: até instalar, qualquer visitante vê o instalador.
-2. Confirmar a pasta da base de dados. O ideal é uma pasta fora do site; a proposta (`dados/`) fica com permissões 0700 e um nome de ficheiro aleatório.
+2. O instalador verifica o servidor e propõe uma pasta para a base de dados fora do site. Se o alojamento não o permitir, usa `dados/`, com permissões 0700 e nome de ficheiro aleatório.
 3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições.
 4. Opcional, recomendado: cron de minuto a minuto, sempre com o utilizador do site (nunca root, para não ficarem ficheiros da base de dados com o dono errado): `php /caminho/do/site/cron.php`
    Sem cron, a recolha só avança com a página da análise aberta.
 
-O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, raw.githubusercontent.com.
+O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, api.blockchain.info, raw.githubusercontent.com.
 
 ## Cópias de segurança
 Não copie só o ficheiro `.sqlite` com a plataforma a funcionar: podem faltar os dados mais recentes, que estão no `-wal`. Use:
