@@ -41,7 +41,7 @@ function passo_endereco(array $a): void {
         $espera = $a['fam'] === 'btc' && $p['falhas'] % 2 ? 2 : $x->espera;
         q("UPDATE enderecos SET estado='a_recolher', passo=?, aviso=?, tentar_em=? WHERE id=?", [json_encode($p), mb_substr($x->getMessage(), 0, 390), agora($espera), $a['id']]);
     } catch (Throwable $x) { // inclui erros de tipo: uma resposta estranha não pode bloquear a fila
-        if ($x instanceof PDOException || $x instanceof Error) error_log('NAO Crypto Análises: '.$x->getMessage());
+        if ($x instanceof PDOException || $x instanceof Error) error_log('nao crypto análises: '.$x->getMessage());
         falhar($a, $x instanceof Error ? 'Resposta inesperada da fonte ('.$x->getMessage().')' : $x->getMessage());
     }
 }
@@ -295,6 +295,12 @@ function passo_dados(float $fim): bool {
         try { procurar_versao(); if (PHP_SAPI === 'cli' && def('versao_auto') === '1' && versao_nova()) { instalar_versao('automática'); exit; } } catch (Throwable $x) { def_gravar('versao_erro', mb_substr($x->getMessage(), 0, 300)); }
         return true;
     }
+    if (def('ameacas_data') !== AMEACAS_DATA) { importar_ameacas(); return true; }
+    if ((int)def('ransom_tentar', '0') < time()) {
+        def_gravar('ransom_tentar', (string)(time() + 30 * 86400));
+        try { atualizar_ransomware(); } catch (Throwable $x) { error_log('nao crypto: '.$x->getMessage()); }
+        return true;
+    }
     if ((int)def('ofac_tentar', '0') < time()) {
         def_gravar('ofac_tentar', (string)(time() + 6 * 3600));
         try { atualizar_ofac(); } catch (Throwable $x) { def_gravar('ofac_erro', mb_substr($x->getMessage(), 0, 300)); }
@@ -320,24 +326,63 @@ function importar_publicas(float $fim): void {
 }
 function normal(string $a): string { return preg_match('/^(0x|bc1)/i', $a) ? strtolower($a) : $a; }
 
+/** $l: endereço => [ativos, nome do sancionado] */
 function gravar_ofac(array $l, string $data): void {
     transacao(function () use ($l) {
         q('DELETE FROM sancoes');
-        foreach ($l as $a => $s) q('INSERT INTO sancoes VALUES (?,?)', [$a, mb_substr($s, 0, 100)]);
+        foreach ($l as $a => [$s, $n]) q('INSERT INTO sancoes (addr,ativos,nome) VALUES (?,?,?)', [$a, mb_substr($s, 0, 100), mb_substr($n, 0, 200)]);
     });
     def_gravar('ofac_data', $data);
 }
 function ofac_inicial(): void {
+    if (def('ofac_data') > '2026-12-23' && valor("SELECT 1 FROM sancoes WHERE nome<>'' LIMIT 1")) return;
     $l = [];
-    foreach (file(__DIR__.'/../data/ofac.tsv', FILE_IGNORE_NEW_LINES) as $x) { [$a, $s] = explode("\t", $x); $l[$a] = $s; }
-    gravar_ofac($l, '2026-11-20');
+    foreach (file(__DIR__.'/../data/ofac.tsv', FILE_IGNORE_NEW_LINES) as $x) { $c = explode("\t", $x); $l[$c[0]] = [$c[1], $c[2] ?? '']; }
+    gravar_ofac($l, '2026-12-23');
 }
+/** Direto da OFAC. As observações compridas continuam num segundo ficheiro, por vezes a meio de um endereço. */
 function atualizar_ofac(): void {
-    $base = 'https://raw.githubusercontent.com/0xB10C/ofac-sanctioned-digital-currency-addresses/lists/sanctioned_addresses_'; $l = [];
-    foreach (['XBT', 'ETH', 'USDT', 'USDC', 'ARB', 'BSC', 'ETC', 'TRX', 'BCH', 'LTC'] as $m)
-        foreach (preg_split('/\s+/', trim(obter($base.$m.'.txt'))) as $a) if (preg_match('/^[A-Za-z0-9:]{20,100}$/', $a)) $l[normal($a)][] = $m;
+    $ler = function (string $u): Generator {
+        $f = fopen('php://temp', 'w+'); fwrite($f, obter($u, 40_000_000, 120)); rewind($f);
+        while (($r = fgetcsv($f, null, ',', '"', '')) !== false) yield $r;
+    };
+    $com = []; foreach ($ler('https://www.treasury.gov/ofac/downloads/sdn_comments.csv') as $r) if (isset($r[1])) $com[$r[0]] = ($com[$r[0]] ?? '').$r[1];
+    $l = [];
+    foreach ($ler('https://www.treasury.gov/ofac/downloads/sdn.csv') as $r) {
+        if (!isset($r[11]) || !preg_match_all('/Digital Currency Address - ([A-Z0-9]+) ([A-Za-z0-9:]+)/', $r[11].($com[$r[0]] ?? ''), $m, PREG_SET_ORDER)) continue;
+        foreach ($m as $x) { $a = normal($x[2]); $l[$a] = [implode(',', array_unique([...array_filter(explode(',', $l[$a][0] ?? '')), $x[1]])), mb_convert_encoding($r[1], 'UTF-8', 'ISO-8859-1')]; }
+    }
     // uma lista subitamente curta é sinal de falha na origem: mantém-se a que existe
     if (count($l) < 0.7 * (int)valor('SELECT COUNT(*) FROM sancoes')) throw new RuntimeException('Lista recebida incompleta; mantida a anterior.');
-    gravar_ofac(array_map(fn($x) => implode(',', $x), $l), gmdate('Y-m-d'));
+    gravar_ofac($l, gmdate('Y-m-d'));
     def_gravar('ofac_erro', ''); def_gravar('ofac_tentar', (string)(time() + 86400));
+}
+
+/* ---------- ameaças: grupos de hackers, ransomware, roubos, mixers ---------- */
+
+const AMEACAS_DATA = '2026-12-23';
+function gravar_ameaca(array $c): void { // [fam, addr, nome, grupo, cat, fonte, data]
+    q("INSERT INTO etiquetas (fam,addr,propria,nome,grupo,cat,fonte,data,criado) VALUES (?,?,0,?,?,?,?,?,?) ON CONFLICT(addr,fam,propria) DO UPDATE SET nome=excluded.nome,grupo=excluded.grupo,cat=excluded.cat,fonte=excluded.fonte,data=excluded.data
+        WHERE etiquetas.cat<>'hackers' OR excluded.cat='hackers'", [$c[0], $c[1], mb_substr($c[2], 0, 120), mb_substr($c[3], 0, 120), $c[4], mb_substr($c[5], 0, 250), $c[6] ?: null, agora()]);
+}
+function importar_ameacas(): void {
+    transacao(function () {
+        foreach (gzfile(__DIR__.'/../data/ameacas.tsv.gz') as $l) { $c = explode("\t", rtrim($l, "\n")); if (count($c) === 7) gravar_ameaca($c); }
+        q("UPDATE etiquetas SET grupo=nome WHERE grupo IS NULL AND cat IN ('".implode("','", ameacas_cat())."')");
+    });
+    def_gravar('ameacas_data', AMEACAS_DATA);
+}
+/** Categorias que contam como ameaça. */
+function ameacas_cat(): array { return array_keys(array_filter(CATEGORIAS, fn($c, $k) => $c[1] === 2 || $k === 'mixer' || $k === 'bloqueado', ARRAY_FILTER_USE_BOTH)); }
+/** Ransomwhere, uma vez por mês. Lê por partes, para não carregar o JSON inteiro em memória. */
+function atualizar_ransomware(): void {
+    $j = obter('https://api.ransomwhe.re/export', 60_000_000, 120); $p = 0; $l = []; $nomes = [];
+    foreach (gzfile(__DIR__.'/../data/ameacas.tsv.gz') as $x) { $c = explode("\t", $x); if ($c[4] === 'ransomware') $nomes[$c[1]] = [$c[2], $c[3]]; }
+    while (preg_match('/"address":"([^"]+)","balance":\d+,"blockchain":"bitcoin","createdAt":"(\d{4}-\d\d-\d\d)[^"]*","transactions":\[[^\]]*\],"updatedAt":"[^"]*","family":"([^"]*)"/', $j, $m, PREG_OFFSET_CAPTURE, $p)) {
+        $p = $m[0][1] + strlen($m[0][0]); $a = normal($m[1][0]); $f = json_decode('"'.$m[3][0].'"') ?: 'Ransomware não identificado';
+        if (!isset($nomes[$a]) && (bech32_valido($a) || (!str_starts_with($a, 'bc1') && base58_valido($a)))) $l[] = ['btc', $a, $f, $f, 'ransomware', 'https://ransomwhe.re', $m[2][0]];
+    }
+    if ($p === 0) throw new RuntimeException('Ransomwhere: formato inesperado.');
+    transacao(function () use ($l) { foreach ($l as $c) gravar_ameaca($c); });
+    def_gravar('ransom_data', gmdate('Y-m-d'));
 }

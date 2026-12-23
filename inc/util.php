@@ -30,6 +30,7 @@ const TOKENS = [
 
 /* chave => [nome, gravidade]: 2 = grave, 1 = atenção, 0 = informativo */
 const CATEGORIAS = [
+    'hackers' => ['Grupo de hackers', 2],
     'terrorismo' => ['Financiamento de terrorismo', 2], 'ransomware' => ['Ransomware', 2], 'roubo' => ['Roubo / hack', 2],
     'burla' => ['Burla', 2], 'extorsao' => ['Extorsão', 2], 'mixer' => ['Mixer / CoinJoin', 1], 'bloqueado' => ['Bloqueado pelo emissor', 1],
     'sancao_hist' => ['Já constou como sancionado', 1], 'suspeito' => ['Suspeito', 1], 'exchange' => ['Exchange', 0], 'servico' => ['Serviço', 0],
@@ -76,7 +77,7 @@ function link_end(int $rede, string $a): string { return REDES[$rede][3].'/addre
 
 /* ---------- pequenos blocos de HTML ---------- */
 function marcas(array $i): string {
-    $h = isset($i['sancao']) ? '<span class="marca-e g2">Sancionado</span> ' : '';
+    $h = isset($i['sancao']) ? '<span class="marca-e g2" title="Lista OFAC · '.e($i['sancao_nome']).'">Sancionado'.($i['sancao_nome'] !== '' ? ': '.e(mb_strimwidth($i['sancao_nome'], 0, 34, '…')) : '').'</span> ' : '';
     foreach ($i['etq'] ?? [] as $x) {
         $c = CATEGORIAS[$x['cat']] ?? [$x['cat'], 0];
         $h .= '<span class="marca-e g'.$c[1].'" title="'.e($c[0].($x['propria'] ? ' · própria' : ' · pública').($x['fonte'] ? ' · '.$x['fonte'] : '')).'">'.e(mb_strimwidth($x['nome'], 0, 34, '…')).'</span> ';

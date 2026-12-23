@@ -1,4 +1,4 @@
-<?php defined('IDDCHAIN') or exit; $titulo = 'Endereços · NAO Crypto Análises';
+<?php defined('IDDCHAIN') or exit; $titulo = 'Endereços · nao crypto análises';
 $l = linhas('SELECT * FROM enderecos ORDER BY id DESC LIMIT 200');
 $sem = def('evm_chave') === ''; $pago = def('evm_fonte', 'blockscout') === 'etherscan' ? PAGO_ETHERSCAN : SEM_BLOCKSCOUT; ?>
 <form method="post" action="<?= url('analisar') ?>" class="pesquisa"><?= campo_csrf() ?>

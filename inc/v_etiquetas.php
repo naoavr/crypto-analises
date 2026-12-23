@@ -1,4 +1,4 @@
-<?php defined('IDDCHAIN') or exit; $titulo = 'Etiquetas · NAO Crypto Análises'; $l = linhas('SELECT * FROM etiquetas WHERE propria=1 ORDER BY id DESC LIMIT 1000');
+<?php defined('IDDCHAIN') or exit; $titulo = 'Etiquetas · nao crypto análises'; $l = linhas('SELECT * FROM etiquetas WHERE propria=1 ORDER BY id DESC LIMIT 1000');
 $op = ''; foreach (CATEGORIAS as $k => $x) $op .= "<option value=\"$k\">".e($x[0]).'</option>'; ?>
 <h1>Etiquetas</h1><div class="duas"><section><h2>Nova etiqueta</h2><form method="post" class="form"><?= campo_csrf() ?><label>Endereço<input name="endereco" class="mono" spellcheck="false" required></label>
 <div class="linha"><label>Nome<input name="nome" maxlength="120" required></label><label>Categoria<select name="cat"><?= $op ?></select></label></div><label>Nota<input name="nota"></label><button>Guardar etiqueta</button></form></section>

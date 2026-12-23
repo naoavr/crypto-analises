@@ -1,5 +1,5 @@
 <?php defined('IDDCHAIN') or exit;
-$rede = (int)$a['rede']; $moeda = REDES[$rede][1]; $titulo = curto($a['addr']).' · NAO Crypto Análises'; $id = (int)$a['id'];
+$rede = (int)$a['rede']; $moeda = REDES[$rede][1]; $titulo = curto($a['addr']).' · nao crypto análises'; $id = (int)$a['id'];
 $ativo = in_array($a['estado'], ['pendente', 'a_recolher'], true);
 $abas = ['contrapartes' => 'Contrapartes', 'movimentos' => 'Movimentos'] + ($a['fam'] === 'btc' ? ['conjunto' => 'Mesma entidade'] : ['tokens' => 'Tokens']) + ['atividade' => 'Atividade', 'provas' => 'Provas'];
 $aba = isset($abas[$_GET['aba'] ?? '']) ? $_GET['aba'] : 'contrapartes'; $pag = max(1, (int)($_GET['pag'] ?? 1)); $por = 50; $ini = ($pag - 1) * $por;

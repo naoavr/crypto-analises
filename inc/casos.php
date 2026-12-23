@@ -106,6 +106,18 @@ function motivo(array $n, array $ident): string {
 
 /* ---------- grafo ---------- */
 
+/** Família visual do nó: a cor e o ícone dizem o que a entidade é. */
+function tipo_no(?string $c, ?array $e): string {
+    if ($c === 'sancao') return 'sancao';
+    if ($c && CATEGORIAS[$c][1] === 2) return 'ameaca';
+    if ($c === 'mixer') return 'mixer';
+    if ($c === 'exchange') return 'exchange';
+    if ($c && CATEGORIAS[$c][1] === 1) return 'atencao';
+    if ($e && in_array($e['papel'], ['suspeito', 'vitima'], true)) return $e['papel'];
+    if ($c && $c !== 'pessoa' && $c !== 'outro') return 'servico';
+    return $e ? 'carteira' : 'novo';
+}
+
 function chave_valida(string $k): bool { return (bool)preg_match('/^\d{1,6}\|[A-Za-z0-9]{4,100}$/', $k); }
 
 function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string $ate = ''): array {
@@ -145,8 +157,8 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
     foreach (array_merge(array_keys($no), array_keys($entra)) as $k) {
         if (!empty($pos[$k]['oculto'])) { $ocultos++; continue; }
         [$r, $a] = explode('|', $k, 2); $e = $no[$k] ?? null; $i = $id_de($k); $c = categoria($i);
-        $nos[$k] = ['k' => $k, 'addr' => $a, 'rede' => REDES[(int)$r][0], 'nome' => $a === 'coinbase' ? 'Recompensa de mineração' : ($i['etq'][0]['nome'] ?? (isset($i['sancao']) ? 'Sancionado' : '')),
-            'cat' => $c === 'sancao' ? 'Sancionado' : ($c ? CATEGORIAS[$c][0] : ''), 'g' => $c === 'sancao' ? 2 : ($c ? CATEGORIAS[$c][1] : -1), 'caso' => (bool)$e, 'papel' => $e && $e['papel'] !== 'por_classificar' ? PAPEIS[$e['papel']] : '',
+        $nos[$k] = ['k' => $k, 'addr' => $a, 'rede' => REDES[(int)$r][0], 'nome' => $a === 'coinbase' ? 'Recompensa de mineração' : (isset($i['sancao']) ? ($i['sancao_nome'] ?: 'Sancionado') : ($i['etq'][0]['grupo'] ?? $i['etq'][0]['nome'] ?? '')),
+            'cat' => $c === 'sancao' ? 'Sancionado' : ($c ? CATEGORIAS[$c][0] : ''), 'g' => $c === 'sancao' ? 2 : ($c ? CATEGORIAS[$c][1] : -1), 'tipo' => tipo_no($c, $e), 'caso' => (bool)$e, 'papel' => $e && $e['papel'] !== 'por_classificar' ? PAPEIS[$e['papel']] : '',
             'raiz' => $e && $e['origem'] === 'manual', 'estado' => $e['estado'] ?? '', 'parcial' => $e && $e['estado'] === 'pronto' && !$e['completo'], 'x' => $pos[$k]['x'] ?? null, 'y' => $pos[$k]['y'] ?? null];
     }
     $lin = [];
@@ -214,7 +226,7 @@ function pacote_prova(array $c): array {
             linha_csv($man, [$n, $p['sha256'], $p['bytes'], $p['quando'], $p['url']]);
         }
         $f = fopen('php://temp', 'w+'); csv_movimentos($f, $e); rewind($f); $csv = stream_get_contents($f); fclose($f);
-        $z->addFromString("$dir/movimentos.csv", $csv); linha_csv($man, ["$dir/movimentos.csv", hash('sha256', $csv), strlen($csv), agora(), 'gerado por NAO Crypto Análises '.VERSAO]);
+        $z->addFromString("$dir/movimentos.csv", $csv); linha_csv($man, ["$dir/movimentos.csv", hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     }
     rewind($man); $m = stream_get_contents($man); $h = hash('sha256', $m);
     $z->addFromString('manifesto.csv', $m); $z->addFromString('manifesto.sha256', "$h  manifesto.csv\n");

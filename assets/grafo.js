@@ -4,7 +4,7 @@
   if (!caixa) return;
   const caso = caixa.dataset.grafo, fixo = 'estatico' in caixa.dataset, painel = document.querySelector('[data-painel]');
   const filtros = document.querySelector('[data-filtros]'), resumo = document.querySelector('[data-resumo]');
-  const NS = 'http://www.w3.org/2000/svg', L = 190, A = 48, DX = 330, DY = 72;
+  const NS = 'http://www.w3.org/2000/svg', L = 206, A = 48, DX = 346, DY = 72;
   const el = (t, a = {}, pai, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; pai?.append(e); return e; };
   const curto = a => a.length > 22 ? a.slice(0, 9) + '…' + a.slice(-8) : a;
   const corta = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -68,7 +68,10 @@
     const f = (a, b, c, d) => u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
     return { mx: f(ax, bx, cx, dx), my: f(ay, by, cy, dy) };
   }
-  function classe(n) { return n.g === 2 ? 'g2' : n.g === 1 ? 'g1' : n.g === 0 ? 'gs' : n.caso ? 'gc' : 'gn'; }
+  const ICONES = { sancao: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.5 6.5l11 11', ameaca: 'M12 4l9 15.5H3zM12 10v4M12 16.8v.1', atencao: 'M12 4l9 15.5H3zM12 10v4M12 16.8v.1', mixer: 'M4 7h3.5l9 10H20M4 17h3.5l2.6-2.9M13.9 9.9L16.5 7H20M18 5l2 2-2 2M18 15l2 2-2 2',
+    exchange: 'M4 9h15M15.5 5.5L19 9M20 15H5M8.5 18.5L5 15', servico: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-5h4v5', suspeito: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.8-3.8 3.8-5.5 7.500-5.500s6.700 1.700 7.500 5.500', vitima: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.8-3.8 3.8-5.5 7.500-5.500s6.700 1.700 7.500 5.500',
+    carteira: 'M4 7.500h16v11H4zM4 7.500l11-3v3M15.500 13h.1', novo: 'M9 9.500a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1' };
+  const classe = n => 't-' + n.tipo;
 
   function desenhar() {
     caixa.replaceChildren();
@@ -90,11 +93,11 @@
     for (const n of dados.nos) {
       const nome = n.nome || n.papel;
       n.el = el('g', { class: 'no ' + classe(n) + (n.caso ? ' caso' : ''), tabindex: fixo ? -1 : 0, role: 'button', 'aria-label': (nome || 'Endereço') + ' ' + n.addr }, cn);
-      el('rect', { class: 'cx', width: L, height: A, rx: 5 }, n.el); el('path', { class: 'tira', d: `M5 0H6V${A}H5A5 5 0 0 1 0 ${A - 5}V5A5 5 0 0 1 5 0z` }, n.el);
-      if (n.addr === 'coinbase') el('text', { x: 16, y: 29, class: 'nome' }, n.el, n.nome);
+      el('rect', { class: 'cx', width: L, height: A, rx: 5 }, n.el); el('path', { class: 'tira', d: `M5 0H34V${A}H5A5 5 0 0 1 0 ${A - 5}V5A5 5 0 0 1 5 0z` }, n.el); el('path', { class: 'ic', d: ICONES[n.tipo], transform: `translate(6 ${A / 2 - 11}) scale(.92)` }, n.el);
+      if (n.addr === 'coinbase') el('text', { x: 43, y: 29, class: 'nome' }, n.el, n.nome);
       else {
-        el('text', { x: 16, y: nome ? 20 : 29, class: nome ? 'nome' : 'mono' }, n.el, nome ? corta(nome, 25) : curto(n.addr));
-        if (nome) el('text', { x: 16, y: 37, class: 'mono' }, n.el, curto(n.addr));
+        el('text', { x: 43, y: nome ? 20 : 29, class: nome ? 'nome' : 'mono' }, n.el, nome ? corta(nome, 22) : curto(n.addr));
+        if (nome) el('text', { x: 43, y: 37, class: 'mono' }, n.el, curto(n.addr));
       }
       el('title', {}, n.el, [n.addr, n.rede, n.cat, n.papel, n.caso ? { pronto: n.parcial ? 'Análise parcial' : 'Analisado', erro: 'Erro na recolha' }[n.estado] || 'A recolher' : 'Por analisar'].filter(Boolean).join('\n'));
       if (n.estado === 'pendente' || n.estado === 'a_recolher') el('circle', { cx: L - 12, cy: 12, r: 4, class: 'gira' }, n.el);

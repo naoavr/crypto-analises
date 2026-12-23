@@ -1,5 +1,13 @@
 # Alterações
 
+## 0.6.0
+- Página Ameaças: grupos de hackers, ransomware, roubos, mixers e sancionados, pesquisáveis por nome ou endereço, com fonte e data.
+- Dados novos: listas do FBI sobre o grupo Lazarus (Bybit, Stake.com, Alphapo, CoinsPaid e Atomic Wallet) e Ransomwhere atual.
+- Sanções diretamente da OFAC, com o nome do sancionado.
+- Grafo com cor e ícone por tipo de entidade.
+- Tema claro por omissão, com botão para o tema escuro.
+- Nome em minúsculas: nao crypto análises.
+
 ## 0.5.0
 - Novo tema "sala de operações": fundo noturno, com o rasto do dinheiro em ciano. O relatório mantém-se em papel branco.
 
@@ -21,7 +29,7 @@
 - Logótipo NAO.
 
 ## 0.3.0
-- Novo nome e logótipo: NAO Crypto Análises.
+- Novo nome e logótipo: nao crypto análises.
 - Casos, com o papel de cada endereço.
 - Grafo de fluxos interativo.
 - Rastreio automático por saltos, para a frente e para trás.

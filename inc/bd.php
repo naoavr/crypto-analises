@@ -106,9 +106,15 @@ function esquema(PDO $p): void {
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '4') return;
+    if (def('esquema') === '5') return;
     esquema(bd());
+    foreach (['etiquetas' => ['grupo TEXT', 'data TEXT'], 'sancoes' => ["nome TEXT NOT NULL DEFAULT ''"]] as $t => $cs) {
+        $ha = array_column(linhas("PRAGMA table_info($t)"), 'name');
+        foreach ($cs as $c) if (!in_array(strtok($c, ' '), $ha, true)) bd()->exec("ALTER TABLE $t ADD COLUMN $c");
+    }
+    bd()->exec('CREATE INDEX IF NOT EXISTS i_etq_grupo ON etiquetas(cat,grupo) WHERE grupo IS NOT NULL');
+    ofac_inicial();
     // até à 0.3.1 faltavam preços antigos: volta a calcular os valores em USD das análises afetadas
     q("UPDATE enderecos SET estado='pendente', passo='{\"fase\":\"precos\",\"completo\":'||completo||'}', tentar_em=? WHERE estado='pronto' AND EXISTS (SELECT 1 FROM movimentos m WHERE m.end_id=enderecos.id AND m.usd IS NULL AND m.preco_id IS NOT NULL AND m.pos=1)", [agora()]);
-    def_gravar('esquema', '4');
+    def_gravar('esquema', '5');
 }

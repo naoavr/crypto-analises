@@ -1,4 +1,4 @@
-<?php defined('IDDCHAIN') or exit; $titulo = 'Casos · NAO Crypto Análises';
+<?php defined('IDDCHAIN') or exit; $titulo = 'Casos · nao crypto análises';
 $l = linhas("SELECT c.*, (SELECT COUNT(*) FROM caso_enderecos k WHERE k.caso_id=c.id) n, (SELECT COUNT(*) FROM caso_enderecos k JOIN enderecos e ON e.id=k.end_id WHERE k.caso_id=c.id AND e.estado IN ('pendente','a_recolher')) p,
     (SELECT COUNT(*) FROM rastreios r WHERE r.caso_id=c.id) rast, (SELECT MAX(quando) FROM registo r WHERE r.caso_id=c.id) ult FROM casos c ORDER BY c.estado, c.id DESC LIMIT 200");
 $graves = array_keys(array_filter(CATEGORIAS, fn($x) => $x[1] === 2)); $ig = "'".implode("','", $graves)."'";

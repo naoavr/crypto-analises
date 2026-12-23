@@ -173,8 +173,8 @@ case 'etiquetas':
                 [$f, $e] = ler_endereco($end); $nome = trim($nome);
                 if ($nome === '') throw new InvalidArgumentException('Falta o nome da etiqueta.');
                 if (!isset(CATEGORIAS[$cat])) throw new InvalidArgumentException("Categoria desconhecida: $cat.");
-                q('INSERT INTO etiquetas (fam,addr,propria,nome,cat,fonte,nota,criado) VALUES (?,?,1,?,?,?,?,?) ON CONFLICT(addr,fam,propria) DO UPDATE SET nome=excluded.nome,cat=excluded.cat,nota=excluded.nota',
-                    [$f, $e, mb_substr($nome, 0, 120), $cat, $_SESSION['nome'], $nota, agora()]);
+                q('INSERT INTO etiquetas (fam,addr,propria,nome,cat,grupo,fonte,nota,criado) VALUES (?,?,1,?,?,?,?,?,?) ON CONFLICT(addr,fam,propria) DO UPDATE SET nome=excluded.nome,cat=excluded.cat,grupo=excluded.grupo,nota=excluded.nota',
+                    [$f, $e, mb_substr($nome, 0, 120), $cat, in_array($cat, ameacas_cat(), true) ? mb_substr($nome, 0, 120) : null, $_SESSION['nome'], $nota, agora()]);
                 return "$e: $nome";
             };
             if (isset($_POST['apagar'])) { q('DELETE FROM etiquetas WHERE id=? AND propria=1', [(int)$_POST['apagar']]); registar('Etiqueta apagada', 'n.º '.(int)$_POST['apagar']); aviso('Etiqueta apagada.'); }
@@ -228,6 +228,10 @@ case 'definicoes':
     $vista = 'definicoes'; break;
 
 case 'sair': if ($post) { $_SESSION = []; session_destroy(); } ir('index.php');
+case 'ameacas': $vista = 'ameacas'; break;
+case 'tema':
+    if ($post) setcookie('tema', ($_COOKIE['tema'] ?? '') === 'escuro' ? 'claro' : 'escuro', ['expires' => time() + 31536000, 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+    ir('index.php'.(preg_match('/^[\w=&%.|-]{1,300}$/', (string)($_POST['volta'] ?? '')) ? '?'.$_POST['volta'] : ''));
 case 'registo': $vista = 'registo'; break;
 case 'enderecos': $vista = 'inicio'; break;
 default: $vista = 'casos';

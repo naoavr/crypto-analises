@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-escuro.svg"><img src="assets/logo-horizontal.svg" alt="NAO Crypto Análises" height="72"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-escuro.svg"><img src="assets/logo-horizontal.svg" alt="nao crypto análises" height="72"></picture>
 
 Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstring, zlib) com SQLite 3.32 ou superior.
 
