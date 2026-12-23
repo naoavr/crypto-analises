@@ -23,3 +23,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ofac.tsv — lista OFAC SDN (Departamento do Tesouro dos EUA), extraida por https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses
+
+inter-*.woff2 — tipo de letra Inter (https://rsms.me/inter/), licenca SIL Open Font License 1.1.

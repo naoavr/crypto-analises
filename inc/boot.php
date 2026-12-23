@@ -1,6 +1,6 @@
 <?php
 defined('IDDCHAIN') or exit;
-const VERSAO = '0.3.2';
+const VERSAO = '0.4.0';
 const REPOSITORIO = 'naoavr/crypto-analises';
 date_default_timezone_set('UTC');
 mb_internal_encoding('UTF-8');

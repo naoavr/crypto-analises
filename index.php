@@ -64,6 +64,13 @@ case 'analisar':
     } catch (InvalidArgumentException $x) { aviso($x->getMessage(), 'erro'); ir($de_volta); }
 
 case 'casos':
+    if ($post && isset($_POST['demo'])) { // caso real e público, para conhecer a ferramenta
+        q('INSERT INTO casos (ref,titulo,descricao,quem,criado) VALUES (?,?,?,?,?)', ['DEMO', 'WannaCry, 2017 (demonstração)', 'Endereços públicos usados para receber os resgates do ransomware WannaCry, em maio de 2017. Dados reais da blockchain.', $_SESSION['nome'], agora()]);
+        $n = (int)bd()->lastInsertId(); $prim = null;
+        foreach (['13AM4VW2dhxYgXeQepoHkHSQuy6NgaEb94', '12t9YDPgwueZ9NyMgw519p7AA8isjr6SMw', '115p7UMMngoj1pMvkpHijcRdfJNXj6LrLn'] as $x) { $i = criar_endereco('btc', 0, $x); juntar_ao_caso($n, $i, 'suspeito'); $prim ??= $i; }
+        criar_rastreio($n, linha('SELECT * FROM enderecos WHERE id=?', [$prim]), 'out', 2, 3, 500);
+        registar('Caso de demonstração criado', '', $n); ir(url('caso', ['caso' => $n]));
+    }
     if ($post) {
         $t = trim((string)($_POST['titulo'] ?? ''));
         if ($t === '') { aviso('Indique o título do caso.', 'erro'); ir('index.php'); }

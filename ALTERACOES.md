@@ -1,5 +1,11 @@
 # Alterações
 
+## 0.4.0
+- Novo aspeto: barra lateral grafite, área de trabalho clara, tipo de letra próprio e cores reservadas a estados e alertas.
+- Página de casos com indicadores, contactos graves e atividade recente.
+- Pesquisa de endereços no topo de todas as páginas.
+- Caso de demonstração com dados reais do WannaCry.
+
 ## 0.3.2
 - Instalador refeito: verificação do servidor e das ligações, pasta da base de dados fora do site por omissão.
 - Corrigido: faltavam preços anteriores a 2018, o que deixava totais em USD errados e parava rastreios. As análises afetadas são recalculadas sozinhas.

@@ -9,6 +9,10 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('submit', ev => { const m = ev.target.dataset.confirmar; if (m && !confirm(m)) ev.preventDefault(); });
 
+document.addEventListener('click', ev => {
+  const a = ev.target.closest('[data-abre]'); if (a) document.getElementById(a.dataset.abre).showModal();
+  if (ev.target.closest('[data-fecha]') || ev.target.tagName === 'DIALOG') ev.target.closest('dialog').close();
+});
 document.querySelector('[data-imprimir]')?.addEventListener('click', () => print());
 
 const caixa = document.querySelector('[data-tick]');
