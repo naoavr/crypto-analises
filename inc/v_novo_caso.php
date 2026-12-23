@@ -1,0 +1,8 @@
+<?php defined('IDDCHAIN') or exit; $titulo = 'Novo caso · nao crypto análises'; $v = $form; ?>
+<p class="sub"><a href="index.php">Casos</a></p><h1>Novo caso</h1>
+<form method="post" class="form" data-inters action="<?= url('novo_caso') ?>"><?= campo_csrf() ?><?php if ($erro_form) echo '<p class="aviso erro" role="alert">'.e($erro_form).'</p>'; ?>
+<section class="folha-f"><h2>Processo</h2><div class="grelha4"><div class="dupla"><label>Título<input name="titulo" maxlength="200" value="<?= e($v['titulo'] ?? '') ?>" placeholder="Ex.: Burla de investimento, plataforma X" required autofocus></label></div><div class="dupla"><label>Referência ou n.º de processo<input name="ref" maxlength="60" value="<?= e($v['ref'] ?? '') ?>" placeholder="Automática se ficar vazia"></label></div></div><label>Descrição<textarea name="descricao" rows="3"><?= e($v['descricao'] ?? '') ?></textarea></label></section>
+<section class="folha-f"><h2>Intervenientes</h2><p class="dica">Pode acrescentá-los agora ou mais tarde. As carteiras indicadas entram logo em análise e ficam ligadas à pessoa no grafo e no relatório. Os dados pessoais ficam só neste servidor.</p>
+<div data-lista><?php foreach (array_values((array)($v['i'] ?? [])) as $n => $x) echo campos_interveniente((string)$n, (array)$x, true); ?></div>
+<button type="button" class="leve alto" data-mais>Acrescentar interveniente</button><template><?= campos_interveniente('N', [], true) ?></template><noscript><?= campos_interveniente('900', [], false) ?></noscript></section>
+<div class="acoes"><button>Criar caso</button><a class="leve alto" href="index.php">Cancelar</a></div></form>

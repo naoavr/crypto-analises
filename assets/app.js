@@ -86,3 +86,21 @@ if (palco) {
   try { if ((tipo === 'reload' || tipo === 'back_forward') && !location.hash) palco.scrollTop = Number(sessionStorage.getItem(k)) || 0; addEventListener('pagehide', () => sessionStorage.setItem(k, palco.scrollTop)); } catch {}
   if (document.activeElement === document.body) palco.focus({ preventScroll: true });
 }
+
+/* novo caso: acrescentar e retirar intervenientes */
+const inters = document.querySelector('[data-inters]');
+if (inters) {
+  const lista = inters.querySelector('[data-lista]'), molde = inters.querySelector('template'); let prox = lista.children.length + 1, mudou = false;
+  const conta = () => lista.querySelectorAll('[data-num]').forEach((h, k) => { h.textContent = 'Interveniente ' + (k + 1); });
+  const mais = foco => { const d = document.createElement('div'); d.innerHTML = molde.innerHTML.replaceAll('i[N]', `i[${prox++}]`); const n = d.firstElementChild; lista.append(n); conta(); if (foco) { n.scrollIntoView({ block: 'nearest' }); n.querySelector('select').focus({ preventScroll: true }); } };
+  inters.addEventListener('click', ev => {
+    if (ev.target.closest('[data-mais]')) mais(true);
+    const t = ev.target.closest('[data-tirar]'); if (!t) return;
+    const f = t.closest('[data-inter]'); if ([...f.querySelectorAll('input:not([type=checkbox]),textarea')].some(c => c.value.trim()) && !confirm('Retirar este interveniente do formulário?')) return;
+    f.remove(); conta();
+  });
+  if (!lista.children.length) mais(false); conta();
+  // sair a meio perde o que foi escrito: o navegador pergunta
+  inters.addEventListener('input', () => { mudou = true; }); inters.addEventListener('submit', () => { mudou = false; });
+  addEventListener('beforeunload', ev => { if (mudou) ev.preventDefault(); });
+}

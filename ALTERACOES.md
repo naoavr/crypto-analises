@@ -1,5 +1,11 @@
 # Alterações
 
+## 0.9.0
+- Intervenientes: ao criar o caso, ou depois, identifique as pessoas e empresas do processo e as carteiras que se lhes conhecem.
+- As carteiras entram logo em análise e o nome do titular aparece no grafo, na cronologia e no relatório.
+- Endereços de redes ainda sem análise, como a Tron, também ficam guardados.
+- O relatório pode ser impresso sem os dados pessoais.
+
 ## 0.8.0
 - Vários utilizadores, cada um com a sua área de trabalho: processos, endereços, notas, etiquetas, vigilância, alertas e avisos próprios.
 - Administração à parte: utilizadores, definições e auditoria. O administrador não vê os processos dos outros.

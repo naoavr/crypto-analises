@@ -91,6 +91,30 @@ case 'casos':
     }
     $vista = 'casos'; break;
 
+case 'novo_caso':
+    $form = []; $erro_form = '';
+    if ($post) {
+        $form = $_POST; $form['i'] = array_filter((array)($_POST['i'] ?? []), fn($x) => is_array($x) && array_filter(array_diff_key($x, array_flip(['qualidade', 'tipo', 'redes', 'doc_tipo'])), fn($y) => is_string($y) && trim($y) !== '')); // blocos deixados em branco não contam
+        try {
+            if (trim((string)($_POST['titulo'] ?? '')) === '') throw new InvalidArgumentException('Indique o título do caso.');
+            if (count($form['i']) > 50) throw new InvalidArgumentException('São aceites até 50 intervenientes de cada vez.');
+            $l = array_map('ler_interveniente', $form['i']); // primeiro valida-se tudo: ou fica completo, ou nada é criado
+            $n = criar_caso((string)($_POST['ref'] ?? ''), (string)$_POST['titulo'], (string)($_POST['descricao'] ?? '')); registar('Caso criado', trim((string)$_POST['titulo']), $n);
+            foreach ($l as [$d, $c, $av]) { gravar_interveniente($n, 0, $d, $c); foreach ($av as $x) aviso($x, 'erro'); }
+            ir(url('caso', ['caso' => $n] + ($l ? ['aba' => 'intervenientes'] : [])));
+        } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); }
+    }
+    $vista = 'novo_caso'; break;
+case 'interveniente':
+    if (!$caso) ir('index.php');
+    $inter = ($iid = (int)($_GET['id'] ?? 0)) ? linha('SELECT * FROM intervenientes WHERE id=? AND caso_id=?', [$iid, $cid]) : null; $erro_form = ''; $form = $inter ?? [];
+    if ($iid && !$inter) { aviso('Esse interveniente já não existe.', 'erro'); ir(url('caso', ['caso' => $cid, 'aba' => 'intervenientes'])); }
+    if ($post) {
+        $form = (array)($_POST['i'][0] ?? []) + ['id' => $iid ?: null];
+        try { [$d, $c, $av] = ler_interveniente($form); gravar_interveniente($cid, $iid, $d, $c); aviso('Interveniente guardado.'); foreach ($av as $x) aviso($x, 'erro'); ir(url('caso', ['caso' => $cid, 'aba' => 'intervenientes'])); } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); }
+    }
+    $vista = 'interveniente'; break;
+
 case 'caso':
     if (!$caso) ir('index.php');
     $vista = 'caso'; break;
@@ -157,6 +181,13 @@ case 'caso_acao':
         case 'dados':
             q('UPDATE casos SET ref=?,titulo=?,descricao=?,estado=? WHERE id=?', [mb_substr(trim((string)$_POST['ref']), 0, 60), mb_substr(trim((string)$_POST['titulo']) ?: $caso['titulo'], 0, 200), mb_substr(trim((string)$_POST['descricao']), 0, 10000), $_POST['estado'] === 'fechado' ? 'fechado' : 'aberto', $cid]);
             registar('Dados do caso alterados', '', $cid); aviso('Dados do caso guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
+        case 'inter_apagar': case 'cart_apagar': case 'cart_analisar':
+            $voltar = url('caso', ['caso' => $cid, 'aba' => 'intervenientes']);
+            if ($_POST['acao'] === 'inter_apagar') { if (q('DELETE FROM intervenientes WHERE id=? AND caso_id=?', [(int)($_POST['inter'] ?? 0), $cid])->rowCount()) { registar('Interveniente apagado', 'n.º '.(int)$_POST['inter'], $cid); aviso('Interveniente apagado. Os endereços continuam no caso.'); } break; }
+            $k = linha('SELECT c.* FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE c.id=? AND i.caso_id=?', [(int)($_POST['cart'] ?? 0), $cid]); if (!$k) break;
+            if ($_POST['acao'] === 'cart_apagar') { q('DELETE FROM inter_carteiras WHERE id=?', [$k['id']]); registar('Carteira desligada de interveniente', "n.º {$k['inter_id']}: {$k['addr']}", $cid); aviso('Carteira desligada do interveniente.'); }
+            else { try { exigir_rede((int)$k['rede']); analisar_carteira($cid, (int)$k['id']); } catch (InvalidArgumentException $x) { aviso($x->getMessage(), 'erro'); } }
+            break;
         case 'desassinalar':
             $voltar = url('caso', ['caso' => $cid, 'aba' => 'transacoes']); $t = linha('SELECT * FROM caso_tx WHERE id=? AND caso_id=?', [(int)($_POST['tx'] ?? 0), $cid]);
             if ($t) { q('DELETE FROM caso_tx WHERE id=?', [$t['id']]); registar('Transação retirada do caso', $t['txid'], $cid); aviso('Transação retirada do caso.'); }

@@ -117,14 +117,21 @@ function esquema(PDO $p): void {
     CREATE TABLE IF NOT EXISTS caso_tx (id INTEGER PRIMARY KEY AUTOINCREMENT, caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, rede INTEGER NOT NULL, txid TEXT NOT NULL, quando TEXT NOT NULL, dir TEXT NOT NULL,
         addr TEXT NOT NULL, outro TEXT NOT NULL, n INTEGER NOT NULL, ativo TEXT NOT NULL, qtd TEXT NOT NULL, usd REAL, conf INTEGER NOT NULL DEFAULT 1, motivo TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '', quem TEXT NOT NULL, criado TEXT NOT NULL, UNIQUE(caso_id,rede,txid));
     CREATE INDEX IF NOT EXISTS i_caso_tx ON caso_tx(txid);
+    CREATE TABLE IF NOT EXISTS intervenientes (id INTEGER PRIMARY KEY AUTOINCREMENT, caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, qualidade TEXT NOT NULL, tipo TEXT NOT NULL, nome TEXT NOT NULL, alcunha TEXT NOT NULL DEFAULT '',
+        nif TEXT NOT NULL DEFAULT '', doc_tipo TEXT NOT NULL DEFAULT '', doc_num TEXT NOT NULL DEFAULT '', nascimento TEXT NOT NULL DEFAULT '', nacionalidade TEXT NOT NULL DEFAULT '', naturalidade TEXT NOT NULL DEFAULT '', filiacao TEXT NOT NULL DEFAULT '',
+        morada TEXT NOT NULL DEFAULT '', telefone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '', criado TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS i_inter_caso ON intervenientes(caso_id);
+    CREATE TABLE IF NOT EXISTS inter_carteiras (id INTEGER PRIMARY KEY AUTOINCREMENT, inter_id INTEGER NOT NULL REFERENCES intervenientes(id) ON DELETE CASCADE, addr TEXT NOT NULL, rede INTEGER, end_id INTEGER REFERENCES enderecos(id) ON DELETE SET NULL, rotulo TEXT NOT NULL DEFAULT '', criado TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS i_ic_inter ON inter_carteiras(inter_id);
+    CREATE INDEX IF NOT EXISTS i_ic_end ON inter_carteiras(end_id);
     CREATE INDEX IF NOT EXISTS i_alertas_lido ON alertas(lido,id);
     ");
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '7') return;
+    if (def('esquema') === '8') return;
     $tr = fopen(BASE_DADOS.'.esquema', 'c'); flock($tr, LOCK_EX); def(''); // dois pedidos ao mesmo tempo: o segundo espera e já encontra tudo feito
-    try { if (def('esquema') !== '7') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
+    try { if (def('esquema') !== '8') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
 }
 function colunas(string $t): array { return array_column(linhas("PRAGMA table_info($t)"), 'name'); }
 function migrar(int $de): void {
@@ -162,5 +169,5 @@ function migrar(int $de): void {
         if (def('av_url') !== '') q('REPLACE INTO definicoes (k,v) VALUES (?,?)', ['url_site', preg_replace('~/(?:index\.php)?(?:\?.*)?$~', '', def('av_url'))]);
         q("DELETE FROM definicoes WHERE k IN ('av_email','av_tg_chat','av_discreto','av_url','av_tentar','av_erro_email','av_erro_tg')");
     });
-    def_gravar('esquema', '7');
+    def_gravar('esquema', '8');
 }

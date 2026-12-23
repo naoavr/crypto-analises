@@ -16,6 +16,9 @@ Em Utilizadores (só administradores), crie uma conta por pessoa. É gerada uma 
 
 O administrador gere contas e definições e consulta a auditoria, onde o conteúdo do trabalho dos outros aparece como reservado. Quem tiver acesso ao servidor consegue, ainda assim, ler a base de dados.
 
+## Intervenientes
+Ao criar um caso, ou no separador Intervenientes, registe quem participa no processo e as carteiras conhecidas, uma por linha, com descrição opcional. Os dados pessoais ficam só na base de dados deste servidor, sem cifra: proteja o acesso ao servidor e às cópias. Para as fontes externas seguem apenas os endereços.
+
 ## Vigiar carteiras
 Em Vigilância, indique a carteira e de que quer ser avisado. **Precisa do cron de minuto a minuto**: sem ele, as verificações só acontecem com a plataforma aberta. O servidor de email e o bot do Telegram configuram-se em Definições; cada pessoa indica o seu email e chat em "A minha conta". O email exige saída para o servidor SMTP; o Telegram, para api.telegram.org.
 

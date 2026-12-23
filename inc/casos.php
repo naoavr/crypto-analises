@@ -160,11 +160,11 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
         if (isset($pares[$ele])) $entra[$ele] ??= array_sum($pares[$ele]); // as assinaladas aparecem sempre, com qualquer filtro
     }
     $pos = []; foreach (linhas('SELECT * FROM grafo_nos WHERE caso_id=?', [$caso]) as $x) $pos[$x['chave']] = $x;
-    $nos = []; $ocultos = 0;
+    $tit = titulares($caso); $nos = []; $ocultos = 0;
     foreach (array_merge(array_keys($no), array_keys($entra)) as $k) {
         if (!empty($pos[$k]['oculto'])) { $ocultos++; continue; }
         [$r, $a] = explode('|', $k, 2); $e = $no[$k] ?? null; $i = $id_de($k); $c = categoria($i);
-        $nos[$k] = ['k' => $k, 'addr' => $a, 'rede' => REDES[(int)$r][0], 'nome' => $a === 'coinbase' ? 'Recompensa de mineração' : (isset($i['sancao']) ? ($i['sancao_nome'] ?: 'Sancionado') : ($i['etq'][0]['grupo'] ?? $i['etq'][0]['nome'] ?? '')),
+        $nos[$k] = ['k' => $k, 'addr' => $a, 'rede' => REDES[(int)$r][0], 'nome' => $a === 'coinbase' ? 'Recompensa de mineração' : (isset($tit[$k]) ? $tit[$k] : (isset($i['sancao']) ? ($i['sancao_nome'] ?: 'Sancionado') : ($i['etq'][0]['grupo'] ?? $i['etq'][0]['nome'] ?? ''))),
             'cat' => $c === 'sancao' ? 'Sancionado' : ($c ? CATEGORIAS[$c][0] : ''), 'g' => $c === 'sancao' ? 2 : ($c ? CATEGORIAS[$c][1] : -1), 'tipo' => tipo_no($c, $e), 'caso' => (bool)$e, 'papel' => $e && $e['papel'] !== 'por_classificar' ? PAPEIS[$e['papel']] : '',
             'raiz' => $e && $e['origem'] === 'manual', 'estado' => $e['estado'] ?? '', 'parcial' => $e && $e['estado'] === 'pronto' && !$e['completo'], 'x' => $pos[$k]['x'] ?? null, 'y' => $pos[$k]['y'] ?? null];
     }
@@ -235,6 +235,8 @@ function pacote_prova(array $c): array {
         $f = fopen('php://temp', 'w+'); csv_movimentos($f, $e); rewind($f); $csv = stream_get_contents($f); fclose($f);
         $z->addFromString("$dir/movimentos.csv", $csv); linha_csv($man, ["$dir/movimentos.csv", hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     }
+    $f = fopen('php://temp', 'w+'); csv_intervenientes($f, (int)$c['id']); rewind($f); $csv = stream_get_contents($f); fclose($f);
+    $z->addFromString('intervenientes.csv', $csv); linha_csv($man, ['intervenientes.csv', hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     $f = fopen('php://temp', 'w+'); csv_assinaladas($f, (int)$c['id']); rewind($f); $csv = stream_get_contents($f); fclose($f);
     $z->addFromString('transacoes_assinaladas.csv', $csv); linha_csv($man, ['transacoes_assinaladas.csv', hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     rewind($man); $m = stream_get_contents($man); $h = hash('sha256', $m);
