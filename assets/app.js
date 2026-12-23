@@ -62,3 +62,27 @@ if (caixa) (async () => {
   mostra(Number(m.textContent));
   setInterval(async () => { try { const r = await fetch('index.php?p=novos'); if (r.ok && !r.redirected) mostra((await r.json()).n); } catch {} }, 60000);
 })();
+
+/* a rede acerta-se pelo endereço: bc1, 1 e 3 são Bitcoin; 0x são as restantes */
+for (const f of document.querySelectorAll('[data-rede-auto]')) {
+  const c = f.elements.endereco, s = f.querySelector('select[aria-label=Rede]'), g = f.querySelector('.redes'); let evm = null;
+  const nota = g && document.createElement('span'); if (nota) { nota.className = 'rede-btc'; nota.textContent = 'Bitcoin'; nota.hidden = true; g.append(nota); }
+  const acerta = () => {
+    const v = c.value.trim(), btc = /^(bitcoin:)?(bc1|[13][1-9A-HJ-NP-Za-km-z])/i.test(v), ox = /^(ethereum:)?0x/i.test(v);
+    if (g) { nota.hidden = !btc; for (const l of g.querySelectorAll('label')) l.hidden = btc; }
+    if (!s) return;
+    for (const o of s.options) o.disabled = o.value === '0' ? ox : btc;
+    if (btc && s.value !== '0') { evm = s.value; s.value = '0'; }
+    if (ox && (s.value === '0' || !s.value)) s.value = evm || [...s.options].find(o => o.value !== '0')?.value || '';
+  };
+  c.addEventListener('input', acerta); acerta();
+}
+
+/* só o painel da direita desliza: recebe o foco para o teclado e recupera a posição quando a página é recarregada */
+document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+const palco = document.querySelector('.palco');
+if (palco) {
+  const k = 'pos:' + location.search, tipo = performance.getEntriesByType('navigation')[0]?.type;
+  try { if ((tipo === 'reload' || tipo === 'back_forward') && !location.hash) palco.scrollTop = Number(sessionStorage.getItem(k)) || 0; addEventListener('pagehide', () => sessionStorage.setItem(k, palco.scrollTop)); } catch {}
+  if (document.activeElement === document.body) palco.focus({ preventScroll: true });
+}

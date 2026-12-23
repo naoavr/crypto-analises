@@ -6,7 +6,7 @@ function identificar(string $fam, array $ends): array {
     $ends = array_values(array_unique(array_map('strval', $ends))); $r = [];
     foreach (array_chunk($ends, 500) as $l) {
         $i = implode(',', array_fill(0, count($l), '?'));
-        foreach (linhas("SELECT * FROM etiquetas WHERE fam=? AND addr IN ($i) ORDER BY propria DESC", [$fam, ...$l]) as $x) $r[$x['addr']]['etq'][] = $x;
+        foreach (linhas("SELECT * FROM etiquetas WHERE fam=? AND addr IN ($i) AND propria IN (0,".dono().") ORDER BY propria DESC", [$fam, ...$l]) as $x) $r[$x['addr']]['etq'][] = $x;
         foreach (linhas("SELECT * FROM sancoes WHERE addr IN ($i)", $l) as $x) { $r[$x['addr']]['sancao'] = $x['ativos']; $r[$x['addr']]['sancao_nome'] = $x['nome']; if (isset($r[$x['addr']]['etq'])) $r[$x['addr']]['etq'] = array_values(array_filter($r[$x['addr']]['etq'], fn($e) => $e['cat'] !== 'sancao_hist')); }
     }
     return $r;
@@ -22,7 +22,7 @@ function sinais(array $a): array {
     $c = linha("SELECT COUNT(DISTINCT m.outro) n, COUNT(DISTINCT m.txid) t, SUM(m.usd) u, GROUP_CONCAT(DISTINCT REPLACE(s.nome,',','')) q FROM movimentos m JOIN sancoes s ON s.addr=m.outro WHERE m.end_id=? AND m.pos=1 AND m.falhou=0 AND m.dir<>'self'", [$id]);
     if ($c['n']) $s[] = [2, 'Transações diretas com endereços sancionados', "{$c['n']} endereço(s), {$c['t']} transação(ões), ".n_usd($c['u']).quem($c['q']), 'sancao'];
     foreach (linhas("SELECT e.cat, GROUP_CONCAT(DISTINCT REPLACE(e.grupo,',','')) q, COUNT(DISTINCT m.outro) n, COUNT(DISTINCT m.txid) t, TOTAL(CASE WHEN m.dir='in' THEN m.usd END) r, TOTAL(CASE WHEN m.dir='out' THEN m.usd END) v
-        FROM movimentos m JOIN (SELECT addr, cat, COALESCE(grupo,nome) grupo, MAX(propria) FROM etiquetas WHERE fam=? AND addr IN (SELECT outro FROM movimentos WHERE end_id=?) GROUP BY addr) e ON e.addr=m.outro
+        FROM movimentos m JOIN (SELECT addr, cat, COALESCE(grupo,nome) grupo, MAX(propria) FROM etiquetas WHERE fam=? AND propria IN (0,".dono().") AND addr IN (SELECT outro FROM movimentos WHERE end_id=?) GROUP BY addr) e ON e.addr=m.outro
         WHERE m.end_id=? AND m.pos=1 AND m.falhou=0 AND m.dir<>'self' GROUP BY e.cat", [$a['fam'], $id, $id]) as $x) {
         $g = CATEGORIAS[$x['cat']] ?? [$x['cat'], 0];
         if (!$g[1] && $x['cat'] !== 'exchange') continue;

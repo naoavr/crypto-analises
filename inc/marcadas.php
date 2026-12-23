@@ -9,15 +9,16 @@ const MOTIVOS_TX = ['relevante' => 'Relevante', 'vitima' => 'Pagamento da vítim
 function dados_tx(string $txid, ?int $rede = null, int $end = 0, bool $fora = true): ?array {
     foreach ($end ? [$end, 0] : [0] as $so) {
         $l = linhas("SELECT e.rede, e.addr, m.end_id, m.dir, m.ativo, m.contrato, MAX(m.preco_id) pid, somadec(m.qtd) qtd, SUM(m.usd) usd, MIN(m.quando) quando, COUNT(DISTINCT m.outro) n FROM movimentos m JOIN enderecos e ON e.id=m.end_id
-            WHERE m.txid=? AND m.pos=1".($rede !== null ? ' AND e.rede='.$rede : '').($so ? ' AND m.end_id='.$so : '').' GROUP BY m.end_id, m.dir, m.ativo, m.contrato', [$txid]);
+            WHERE m.txid=? AND m.pos=1 AND m.end_id IN ".meus_ends()."".($rede !== null ? ' AND e.rede='.$rede : '').($so ? ' AND m.end_id='.$so : '').' GROUP BY m.end_id, m.dir, m.ativo, m.contrato', [$txid]);
         if (!$l) continue;
         usort($l, fn($a, $b) => [$b['dir'] !== 'self', $b['pid'] !== null, (float)$b['usd']] <=> [$a['dir'] !== 'self', $a['pid'] !== null, (float)$a['usd']]); $m = $l[0];
         $m['outro'] = (string)valor('SELECT outro FROM movimentos WHERE end_id=? AND txid=? AND dir=? AND contrato=? ORDER BY CAST(qtd AS REAL) DESC LIMIT 1', [$m['end_id'], $txid, $m['dir'], $m['contrato']]);
         return ['conf' => 1] + $m;
     }
-    $a = linha('SELECT a.*, e.rede, e.addr, v.end_id FROM alertas a JOIN vigias v ON v.id=a.vigia_id JOIN enderecos e ON e.id=v.end_id WHERE a.txid=?'.($rede !== null ? ' AND e.rede='.$rede : '').' ORDER BY v.end_id='.$end.' DESC, a.usd DESC LIMIT 1', [$txid]);
+    $a = linha('SELECT a.*, e.rede, e.addr, v.end_id FROM alertas a JOIN vigias v ON v.id=a.vigia_id JOIN enderecos e ON e.id=v.end_id WHERE v.user_id='.dono().' AND a.txid=?'.($rede !== null ? ' AND e.rede='.$rede : '').' ORDER BY v.end_id='.$end.' DESC, a.usd DESC LIMIT 1', [$txid]);
     if ($a) { $o = explode(' ', $a['outros']); return ['outro' => $o[0], 'n' => count($o), 'conf' => $a['estado'] === 'confirmada' ? 1 : 0] + $a; }
     if (!$fora || !preg_match('/^[0-9a-f]{64}$/', $txid)) return null;
+    if (!rede_ativa(0)) return null;
     $t = null; foreach (preg_split('/[\s,]+/', trim(def('esplora', 'https://blockstream.info/api, https://mempool.space/api'))) as $f) try { $t = obter_json(rtrim($f, '/').'/tx/'.$txid); break; } catch (RuntimeException) {}
     if (!isset($t['vin'], $t['vout'])) return null;
     $de = []; foreach ($t['vin'] as $i) if ($x = $i['prevout']['scriptpubkey_address'] ?? '') $de[$x] = ($de[$x] ?? 0) + $i['prevout']['value'];
@@ -49,7 +50,7 @@ function assinaladas(int $caso): array {
 function onde_assinaladas(array $txids): array {
     $r = []; $txids = array_values(array_unique($txids));
     foreach (array_chunk($txids, 400) as $l)
-        foreach (linhas('SELECT t.*, c.ref FROM caso_tx t JOIN casos c ON c.id=t.caso_id WHERE t.txid IN ('.implode(',', array_fill(0, count($l), '?')).') ORDER BY t.id', $l) as $x) $r[$x['rede'].'|'.$x['txid']][] = $x;
+        foreach (linhas('SELECT t.*, c.ref FROM caso_tx t JOIN casos c ON c.id=t.caso_id WHERE c.user_id='.dono().' AND t.txid IN ('.implode(',', array_fill(0, count($l), '?')).') ORDER BY t.id', $l) as $x) $r[$x['rede'].'|'.$x['txid']][] = $x;
     return $r;
 }
 function marcador(array $onde, int $rede, string $txid, int $end = 0): string {
@@ -68,14 +69,14 @@ function tabela_assinaladas(array $l, int $caso, bool $papel = false): string {
         $eu = $lado($x['addr'], 0); $ele = $lado($x['outro'], $x['n'] - 1);
         $h .= '<tr'.($x['motivo'] === 'afastada' ? ' class="falhou"' : '').'><td>'.data($x['quando']).($x['conf'] ? '' : '<small>por confirmar</small>').'<td>'.($x['dir'] === 'in' ? $ele : $eu).'<td>'.($x['dir'] === 'in' ? $eu : $ele).'<td class="n">'.n_qtd($x['qtd']).' '.e($x['ativo']).'<small>'.n_usd($x['usd']).'</small><td class="quebra nota-tx"><b>'.e(MOTIVOS_TX[$x['motivo']]).'</b>'.($x['nota'] !== '' ? '<small>'.nl2br(e($x['nota'])).'</small>' : '').'<small class="t3">'.e($x['quem']).', '.data($x['criado']).'</small>'
             .'<td><a class="mono'.($papel ? ' quebra' : '').'" href="'.e(link_tx((int)$x['rede'], $x['txid'])).'" target="_blank" rel="noreferrer noopener" title="'.e($x['txid']).'">'.e($papel ? $x['txid'] : substr($x['txid'], 0, 12).'…').'</a><small>'.e(REDES[$x['rede']][0]).'</small>'
-            .($papel ? '' : '<td class="acoes"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do caso?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
+            .($papel ? '' : '<td class="acoes pilha"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do caso?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
     }
     return $h.'</tbody></table></div>';
 }
 
 /** Janela única para assinalar, usada em todas as listas. */
 function janela_assinalar(?int $atual): string {
-    $c = linhas("SELECT id,ref,titulo FROM casos WHERE estado='aberto' ORDER BY id DESC"); $o = '';
+    $c = linhas("SELECT id,ref,titulo FROM casos WHERE estado='aberto' AND user_id=? ORDER BY id DESC", [dono()]); $o = '';
     foreach ($c as $x) $o .= '<option value="'.$x['id'].'"'.($x['id'] === $atual ? ' selected' : '').'>'.e(mb_strimwidth($x['ref'].' · '.$x['titulo'], 0, 60, '…')).'</option>';
     $m = ''; foreach (MOTIVOS_TX as $k => $t) $m .= '<option value="'.$k.'">'.$t.'</option>';
     return '<dialog id="janela-tx" aria-labelledby="t-tx"><form method="post" class="form" action="'.url('assinalar').'">'.campo_csrf().'<input type="hidden" name="rede"><input type="hidden" name="end"><input type="hidden" name="volta" value="'.e($_SERVER['QUERY_STRING'] ?? '').'"><h2 id="t-tx">Assinalar transação</h2>'

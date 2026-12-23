@@ -58,7 +58,9 @@ function def_gravar(string $k, string $v): void {
 
 function esquema(PDO $p): void {
     $p->exec("
-    CREATE TABLE IF NOT EXISTS utilizadores (id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, criado TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS utilizadores (id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, criado TEXT NOT NULL,
+        papel TEXT NOT NULL DEFAULT 'analista', ativo INTEGER NOT NULL DEFAULT 1, email TEXT NOT NULL DEFAULT '', tg_chat TEXT NOT NULL DEFAULT '', discreto INTEGER NOT NULL DEFAULT 0,
+        erro_email TEXT NOT NULL DEFAULT '', erro_tg TEXT NOT NULL DEFAULT '', tentar INTEGER NOT NULL DEFAULT 0, sessao INTEGER NOT NULL DEFAULT 0, trocar INTEGER NOT NULL DEFAULT 0, ultima TEXT);
     CREATE TABLE IF NOT EXISTS entradas_falhadas (ip TEXT NOT NULL, quando TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS i_falhas ON entradas_falhadas(ip,quando);
     CREATE TABLE IF NOT EXISTS definicoes (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
@@ -81,11 +83,14 @@ function esquema(PDO $p): void {
         nome TEXT NOT NULL, qtd TEXT NOT NULL, PRIMARY KEY(end_id,contrato)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS etiquetas (id INTEGER PRIMARY KEY, fam TEXT NOT NULL, addr TEXT NOT NULL, propria INTEGER NOT NULL, nome TEXT NOT NULL,
         cat TEXT NOT NULL, fonte TEXT NOT NULL DEFAULT '', confianca TEXT NOT NULL DEFAULT '', nota TEXT, criado TEXT NOT NULL, UNIQUE(addr,fam,propria));
-    CREATE INDEX IF NOT EXISTS i_etq_proprias ON etiquetas(id) WHERE propria=1;
+    -- propria: 0 nas públicas; nas próprias, o id do utilizador a quem pertencem
+    CREATE INDEX IF NOT EXISTS i_etq_minhas ON etiquetas(propria,id) WHERE propria>0;
+    CREATE TABLE IF NOT EXISTS meus_enderecos (user_id INTEGER NOT NULL, end_id INTEGER NOT NULL REFERENCES enderecos(id) ON DELETE CASCADE, nota TEXT NOT NULL DEFAULT '', criado TEXT NOT NULL, PRIMARY KEY(user_id,end_id)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS i_me_end ON meus_enderecos(end_id);
     CREATE TABLE IF NOT EXISTS sancoes (addr TEXT PRIMARY KEY, ativos TEXT NOT NULL) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS precos (preco_id TEXT NOT NULL, dia TEXT NOT NULL, usd REAL NOT NULL, PRIMARY KEY(preco_id,dia)) WITHOUT ROWID;
 
-    CREATE TABLE IF NOT EXISTS casos (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT NOT NULL, titulo TEXT NOT NULL, descricao TEXT NOT NULL DEFAULT '',
+    CREATE TABLE IF NOT EXISTS casos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, ref TEXT NOT NULL, titulo TEXT NOT NULL, descricao TEXT NOT NULL DEFAULT '',
         conclusoes TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'aberto' CHECK(estado IN ('aberto','fechado')), quem TEXT NOT NULL, criado TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS caso_enderecos (caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, end_id INTEGER NOT NULL REFERENCES enderecos(id),
         papel TEXT NOT NULL DEFAULT 'por_classificar', nota TEXT NOT NULL DEFAULT '', origem TEXT NOT NULL DEFAULT 'manual', criado TEXT NOT NULL, PRIMARY KEY(caso_id,end_id)) WITHOUT ROWID;
@@ -103,9 +108,9 @@ function esquema(PDO $p): void {
     CREATE TABLE IF NOT EXISTS registo (id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, quem TEXT NOT NULL, ip TEXT NOT NULL, caso_id INTEGER,
         acao TEXT NOT NULL, detalhe TEXT NOT NULL, hash TEXT NOT NULL);
 
-    CREATE TABLE IF NOT EXISTS vigias (id INTEGER PRIMARY KEY AUTOINCREMENT, end_id INTEGER NOT NULL UNIQUE REFERENCES enderecos(id) ON DELETE CASCADE, nome TEXT NOT NULL DEFAULT '', ativa INTEGER NOT NULL DEFAULT 1,
+    CREATE TABLE IF NOT EXISTS vigias (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, end_id INTEGER NOT NULL REFERENCES enderecos(id) ON DELETE CASCADE, nome TEXT NOT NULL DEFAULT '', ativa INTEGER NOT NULL DEFAULT 1,
         sentido TEXT NOT NULL DEFAULT 'ambos', min_usd REAL NOT NULL DEFAULT 0, intervalo INTEGER NOT NULL, marca TEXT NOT NULL DEFAULT '', desde TEXT NOT NULL, ultima TEXT, proxima TEXT NOT NULL,
-        falhas INTEGER NOT NULL DEFAULT 0, aviso TEXT, quem TEXT NOT NULL);
+        falhas INTEGER NOT NULL DEFAULT 0, aviso TEXT, quem TEXT NOT NULL, UNIQUE(user_id,end_id));
     CREATE TABLE IF NOT EXISTS alertas (id INTEGER PRIMARY KEY AUTOINCREMENT, vigia_id INTEGER NOT NULL REFERENCES vigias(id) ON DELETE CASCADE, uid TEXT NOT NULL, txid TEXT NOT NULL, quando TEXT NOT NULL, dir TEXT NOT NULL,
         ativo TEXT NOT NULL, qtd TEXT NOT NULL, usd REAL, outros TEXT NOT NULL DEFAULT '', ident TEXT NOT NULL DEFAULT '', grave INTEGER NOT NULL DEFAULT 0, estado TEXT NOT NULL, lido INTEGER NOT NULL DEFAULT 0,
         email INTEGER NOT NULL DEFAULT 0, tg INTEGER NOT NULL DEFAULT 0, criado TEXT NOT NULL, UNIQUE(vigia_id,uid));
@@ -117,15 +122,45 @@ function esquema(PDO $p): void {
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '6') return;
+    if (def('esquema') === '7') return;
+    $tr = fopen(BASE_DADOS.'.esquema', 'c'); flock($tr, LOCK_EX); def(''); // dois pedidos ao mesmo tempo: o segundo espera e já encontra tudo feito
+    try { if (def('esquema') !== '7') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
+}
+function colunas(string $t): array { return array_column(linhas("PRAGMA table_info($t)"), 'name'); }
+function migrar(int $de): void {
+    if (in_array('id', colunas('vigias'), true) && !in_array('user_id', colunas('vigias'), true)) { // a vigilância passa a ser de cada pessoa
+        $eu = (int)valor('SELECT MIN(id) FROM utilizadores');
+        bd()->exec('PRAGMA foreign_keys=OFF');
+        try { transacao(function () use ($eu) {
+            bd()->exec("CREATE TABLE vigias_n (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, end_id INTEGER NOT NULL REFERENCES enderecos(id) ON DELETE CASCADE, nome TEXT NOT NULL DEFAULT '', ativa INTEGER NOT NULL DEFAULT 1,
+                sentido TEXT NOT NULL DEFAULT 'ambos', min_usd REAL NOT NULL DEFAULT 0, intervalo INTEGER NOT NULL, marca TEXT NOT NULL DEFAULT '', desde TEXT NOT NULL, ultima TEXT, proxima TEXT NOT NULL,
+                falhas INTEGER NOT NULL DEFAULT 0, aviso TEXT, quem TEXT NOT NULL, UNIQUE(user_id,end_id))");
+            bd()->exec("INSERT INTO vigias_n SELECT id,$eu,end_id,nome,ativa,sentido,min_usd,intervalo,marca,desde,ultima,proxima,falhas,aviso,quem FROM vigias");
+            bd()->exec('DROP TABLE vigias'); bd()->exec('ALTER TABLE vigias_n RENAME TO vigias');
+        }); } finally { bd()->exec('PRAGMA foreign_keys=ON'); }
+    }
     esquema(bd());
-    foreach (['etiquetas' => ['grupo TEXT', 'data TEXT'], 'sancoes' => ["nome TEXT NOT NULL DEFAULT ''"]] as $t => $cs) {
-        $ha = array_column(linhas("PRAGMA table_info($t)"), 'name');
+    foreach (['etiquetas' => ['grupo TEXT', 'data TEXT'], 'sancoes' => ["nome TEXT NOT NULL DEFAULT ''"], 'casos' => ['user_id INTEGER NOT NULL DEFAULT 0'],
+        'utilizadores' => ["papel TEXT NOT NULL DEFAULT 'analista'", 'ativo INTEGER NOT NULL DEFAULT 1', "email TEXT NOT NULL DEFAULT ''", "tg_chat TEXT NOT NULL DEFAULT ''", 'discreto INTEGER NOT NULL DEFAULT 0', "erro_email TEXT NOT NULL DEFAULT ''",
+            "erro_tg TEXT NOT NULL DEFAULT ''", 'tentar INTEGER NOT NULL DEFAULT 0', 'sessao INTEGER NOT NULL DEFAULT 0', 'trocar INTEGER NOT NULL DEFAULT 0', 'ultima TEXT']] as $t => $cs) {
+        $ha = colunas($t);
         foreach ($cs as $c) if (!in_array(strtok($c, ' '), $ha, true)) bd()->exec("ALTER TABLE $t ADD COLUMN $c");
     }
     bd()->exec('CREATE INDEX IF NOT EXISTS i_etq_grupo ON etiquetas(cat,grupo) WHERE grupo IS NOT NULL');
+    bd()->exec('CREATE INDEX IF NOT EXISTS i_casos_user ON casos(user_id)');
     ofac_inicial();
-    // até à 0.3.1 faltavam preços antigos: volta a calcular os valores em USD das análises afetadas
-    q("UPDATE enderecos SET estado='pendente', passo='{\"fase\":\"precos\",\"completo\":'||completo||'}', tentar_em=? WHERE estado='pronto' AND EXISTS (SELECT 1 FROM movimentos m WHERE m.end_id=enderecos.id AND m.usd IS NULL AND m.preco_id IS NOT NULL AND m.pos=1)", [agora()]);
-    def_gravar('esquema', '6');
+    if ($de < 6) // até à 0.3.1 faltavam preços antigos: volta a calcular os valores em USD das análises afetadas
+        q("UPDATE enderecos SET estado='pendente', passo='{\"fase\":\"precos\",\"completo\":'||completo||'}', tentar_em=? WHERE estado='pronto' AND EXISTS (SELECT 1 FROM movimentos m WHERE m.end_id=enderecos.id AND m.usd IS NULL AND m.preco_id IS NOT NULL AND m.pos=1)", [agora()]);
+    if ($de < 7) transacao(function () { // até aqui só havia uma conta: tudo o que existe é dela, e fica administradora
+        $eu = (int)valor('SELECT MIN(id) FROM utilizadores'); if (!$eu) return;
+        q("UPDATE utilizadores SET papel='admin'");
+        q('UPDATE casos SET user_id=COALESCE((SELECT u.id FROM utilizadores u WHERE u.nome=casos.quem),?) WHERE user_id=0', [$eu]);
+        q("INSERT OR IGNORE INTO meus_enderecos (user_id,end_id,nota,criado) SELECT ?,id,COALESCE(nota,''),criado FROM enderecos", [$eu]);
+        bd()->exec('DROP INDEX IF EXISTS i_etq_proprias');
+        if ($eu !== 1) q('UPDATE etiquetas SET propria=? WHERE propria=1', [$eu]);
+        q("UPDATE utilizadores SET email=?,tg_chat=?,discreto=? WHERE id=?", [trim((string)strtok(def('av_email'), ' ,;')), def('av_tg_chat'), (int)def('av_discreto', '0'), $eu]);
+        if (def('av_url') !== '') q('REPLACE INTO definicoes (k,v) VALUES (?,?)', ['url_site', preg_replace('~/(?:index\.php)?(?:\?.*)?$~', '', def('av_url'))]);
+        q("DELETE FROM definicoes WHERE k IN ('av_email','av_tg_chat','av_discreto','av_url','av_tentar','av_erro_email','av_erro_tg')");
+    });
+    def_gravar('esquema', '7');
 }

@@ -1,5 +1,14 @@
 # Alterações
 
+## 0.8.0
+- Vários utilizadores, cada um com a sua área de trabalho: processos, endereços, notas, etiquetas, vigilância, alertas e avisos próprios.
+- Administração à parte: utilizadores, definições e auditoria. O administrador não vê os processos dos outros.
+- Definições completas: plataforma, redes a usar, ligações e teste das APIs, servidor SMTP, SEO e atualizações.
+- A lateral fica fixa e só desliza o conteúdo da direita.
+- A rede é escolhida automaticamente pelo endereço, com a Bitcoin visível na lista.
+- "Apagar" passou para junto dos outros botões da ficha.
+- A sessão termina após inatividade, ou de imediato quando o acesso é retirado.
+
 ## 0.7.0
 - Vigilância de carteiras: aviso de cada entrada ou saída, com valor mínimo, sentido e intervalo à escolha.
 - Na Bitcoin, o aviso sai ainda antes da confirmação.

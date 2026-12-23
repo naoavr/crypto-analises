@@ -5,14 +5,19 @@ Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstr
 ## Instalar
 1. Descarregar `nao-crypto-analises-X.Y.Z.zip` da [release mais recente](https://github.com/naoavr/crypto-analises/releases/latest), extrair para a raiz do site e abrir o domínio no browser. Faça-o de seguida: até instalar, qualquer visitante vê o instalador.
 2. O instalador verifica o servidor e propõe uma pasta para a base de dados fora do site. Se o alojamento não o permitir, usa `dados/`, com permissões 0700 e nome de ficheiro aleatório.
-3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições.
+3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições, Ligações.
 4. Opcional, recomendado: cron de minuto a minuto, sempre com o utilizador do site (nunca root, para não ficarem ficheiros da base de dados com o dono errado): `php /caminho/do/site/cron.php`
    Sem cron, a recolha só avança com a página da análise aberta.
 
 O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, api.blockchain.info, raw.githubusercontent.com.
 
+## Utilizadores
+Em Utilizadores (só administradores), crie uma conta por pessoa. É gerada uma palavra-passe provisória, mostrada uma única vez, que a pessoa tem de mudar ao entrar. Cada pessoa só vê os seus processos, endereços, notas, etiquetas e vigilância. Os dados públicos da blockchain são partilhados internamente, para não serem recolhidos duas vezes.
+
+O administrador gere contas e definições e consulta a auditoria, onde o conteúdo do trabalho dos outros aparece como reservado. Quem tiver acesso ao servidor consegue, ainda assim, ler a base de dados.
+
 ## Vigiar carteiras
-Em Vigilância, indique a carteira e de que quer ser avisado. **Precisa do cron de minuto a minuto**: sem ele, as verificações só acontecem com a plataforma aberta. Os avisos por email e Telegram configuram-se em Definições. O email exige saída para o servidor SMTP; o Telegram, para api.telegram.org.
+Em Vigilância, indique a carteira e de que quer ser avisado. **Precisa do cron de minuto a minuto**: sem ele, as verificações só acontecem com a plataforma aberta. O servidor de email e o bot do Telegram configuram-se em Definições; cada pessoa indica o seu email e chat em "A minha conta". O email exige saída para o servidor SMTP; o Telegram, para api.telegram.org.
 
 A vigilância depende das fontes públicas: se estiverem em baixo, o aviso atrasa-se. Não a use como único meio num bloqueio urgente de fundos.
 
@@ -41,7 +46,7 @@ A base de dados tem de estar num disco local, não numa partilha de rede (NFS/SM
 A exportação de provas precisa da extensão PHP zip.
 
 ## Atualizar
-Em Definições, "Procurar atualizações" e depois "Atualizar". A plataforma descarrega a release mais recente deste repositório, confirma o SHA-256, guarda uma cópia dos ficheiros e da base de dados em `copias/` (na pasta da base de dados) e só depois substitui. Pode também ligar a instalação automática, que corre no cron.
+Em Definições, Atualizações, "Procurar atualizações" e depois "Atualizar". A plataforma descarrega a release mais recente deste repositório, confirma o SHA-256, guarda uma cópia dos ficheiros e da base de dados em `copias/` (na pasta da base de dados) e só depois substitui. Pode também ligar a instalação automática, que corre no cron.
 
 Requer a extensão PHP zip, que os ficheiros pertençam ao utilizador do site e saída HTTPS para api.github.com, github.com e *.githubusercontent.com.
 

@@ -8,14 +8,15 @@ const INTERVALOS = [1 => '1 minuto', 5 => '5 minutos', 15 => '15 minutos', 60 =>
 function vigiar(int $end, string $nome, string $sentido, float $min, int $intervalo): bool {
     $e = linha('SELECT * FROM enderecos WHERE id=?', [$end]);
     if (!isset(INTERVALOS[$intervalo])) $intervalo = $e['fam'] === 'btc' ? 5 : 15;
-    return q('INSERT INTO vigias (end_id,nome,sentido,min_usd,intervalo,desde,proxima,quem) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(end_id) DO UPDATE SET nome=excluded.nome,sentido=excluded.sentido,min_usd=excluded.min_usd,intervalo=excluded.intervalo,ativa=1,proxima=excluded.proxima',
-        [$end, mb_substr(trim($nome), 0, 80), in_array($sentido, ['in', 'out'], true) ? $sentido : 'ambos', max(0, $min), $intervalo, agora(), agora(), $_SESSION['nome'] ?? ''])->rowCount() > 0;
+    return q('INSERT INTO vigias (user_id,end_id,nome,sentido,min_usd,intervalo,desde,proxima,quem) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,end_id) DO UPDATE SET nome=excluded.nome,sentido=excluded.sentido,min_usd=excluded.min_usd,intervalo=excluded.intervalo,ativa=1,proxima=excluded.proxima',
+        [dono(), $end, mb_substr(trim($nome), 0, 80), in_array($sentido, ['in', 'out'], true) ? $sentido : 'ambos', max(0, $min), $intervalo, agora(), agora(), $_SESSION['nome'] ?? ''])->rowCount() > 0;
 }
 
 /** Verifica a vigia mais atrasada. Devolve false se nenhuma estiver na hora. */
 function passo_vigia(): bool {
-    $v = linha('SELECT v.*, e.addr, e.rede, e.fam FROM vigias v JOIN enderecos e ON e.id=v.end_id WHERE v.ativa=1 AND v.proxima<=? ORDER BY v.proxima LIMIT 1', [agora()]);
+    $v = linha('SELECT v.*, e.addr, e.rede, e.fam FROM vigias v JOIN enderecos e ON e.id=v.end_id JOIN utilizadores u ON u.id=v.user_id AND u.ativo=1 WHERE v.ativa=1 AND v.proxima<=?'.(redes_off() ? ' AND e.rede NOT IN ('.implode(',', redes_off()).')' : '').' ORDER BY v.proxima LIMIT 1', [agora()]);
     if (!$v) return false;
+    $GLOBALS['dono'] = (int)$v['user_id']; // as etiquetas próprias que contam são as de quem vigia
     try {
         q('UPDATE vigias SET aviso=NULL WHERE id=?', [$v['id']]);
         $novos = $v['fam'] === 'btc' ? ver_btc($v) : ver_evm($v);
@@ -25,7 +26,7 @@ function passo_vigia(): bool {
         if ($x instanceof PDOException || $x instanceof Error) error_log('nao crypto, vigilancia: '.$x->getMessage());
         $f = $v['falhas'] + 1;
         q('UPDATE vigias SET falhas=?, aviso=?, proxima=? WHERE id=?', [$f, mb_substr($x->getMessage(), 0, 300), agora(min(3600, 60 * 2 ** min($f, 6))), $v['id']]);
-    }
+    } finally { unset($GLOBALS['dono']); }
     return true;
 }
 
@@ -113,31 +114,32 @@ function preco_atual(?string $id): ?float {
 
 /* ---------- envio ---------- */
 
-function email_pronto(): bool { return def('av_email') !== '' && def('av_smtp') !== ''; }
-function telegram_pronto(): bool { return def('av_tg_token') !== '' && def('av_tg_chat') !== ''; }
+function email_pronto(array $u): bool { return $u['email'] !== '' && def('av_smtp') !== ''; }
+function telegram_pronto(array $u): bool { return $u['tg_chat'] !== '' && def('av_tg_token') !== ''; }
 
 /** Envia os alertas por enviar, agrupados. Cada canal tem o seu estado: uma falha num não repete o outro. */
 function passo_avisos(): bool {
-    if ((int)def('av_tentar', '0') > time()) return false;
-    $fez = false; $falhou = false;
-    foreach (['email' => email_pronto(), 'tg' => telegram_pronto()] as $canal => $pronto) {
-        $l = linhas("SELECT a.*, v.nome, e.addr, e.rede FROM alertas a JOIN vigias v ON v.id=a.vigia_id JOIN enderecos e ON e.id=v.end_id WHERE a.$canal=0 ORDER BY a.id LIMIT 200");
+    $u = linha('SELECT u.* FROM utilizadores u WHERE u.tentar<=? AND EXISTS (SELECT 1 FROM alertas a JOIN vigias v ON v.id=a.vigia_id WHERE v.user_id=u.id AND (a.email=0 OR a.tg=0)) LIMIT 1', [time()]);
+    if (!$u) return false;
+    $falhou = false;
+    foreach (['email' => email_pronto($u), 'tg' => telegram_pronto($u)] as $canal => $pronto) {
+        $l = linhas("SELECT a.*, v.nome, e.addr, e.rede FROM alertas a JOIN vigias v ON v.id=a.vigia_id JOIN enderecos e ON e.id=v.end_id WHERE a.$canal=0 AND v.user_id=? ORDER BY a.id LIMIT 200", [$u['id']]);
         if (!$l) continue;
         $ids = implode(',', array_map('intval', array_column($l, 'id')));
         if (!$pronto) { q("UPDATE alertas SET $canal=2 WHERE id IN ($ids)"); continue; } // canal desligado: não acumula para o dia em que for ligado
         try {
-            [$t, $c] = texto_avisos($l);
-            $canal === 'email' ? enviar_email($t, $c) : enviar_telegram("$t\n\n$c");
-            q("UPDATE alertas SET $canal=1 WHERE id IN ($ids)"); def_gravar("av_erro_$canal", ''); $fez = true;
-        } catch (Throwable $x) { def_gravar("av_erro_$canal", gmdate('Y-m-d H:i').' UTC: '.mb_substr($x->getMessage(), 0, 250)); $falhou = true; }
+            [$t, $c] = texto_avisos($l, (bool)$u['discreto']);
+            $canal === 'email' ? enviar_email($u['email'], $t, $c) : enviar_telegram($u['tg_chat'], "$t\n\n$c");
+            q("UPDATE alertas SET $canal=1 WHERE id IN ($ids)"); q("UPDATE utilizadores SET erro_$canal='' WHERE id=?", [$u['id']]);
+        } catch (Throwable $x) { q("UPDATE utilizadores SET erro_$canal=? WHERE id=?", [gmdate('Y-m-d H:i').' UTC: '.mb_substr($x->getMessage(), 0, 250), $u['id']]); $falhou = true; }
     }
-    if ($falhou) def_gravar('av_tentar', (string)(time() + 300));
-    return $fez;
+    if ($falhou) q('UPDATE utilizadores SET tentar=? WHERE id=?', [time() + 300, $u['id']]);
+    return true;
 }
-function texto_avisos(array $l): array {
-    $n = count($l); $g = count(array_filter($l, fn($a) => $a['grave'] == 2)); $url = def('av_url');
+function texto_avisos(array $l, bool $discreto): array {
+    $n = count($l); $g = count(array_filter($l, fn($a) => $a['grave'] == 2)); $url = def('url_site') !== '' ? def('url_site').'/index.php?p=vigilancia' : '';
     $t = $n === 1 ? 'Movimento na carteira '.($l[0]['nome'] ?: curto($l[0]['addr'])) : "$n movimentos em carteiras vigiadas";
-    if (def('av_discreto') === '1') return ['nao crypto análises: '.($n === 1 ? 'há um alerta novo' : "há $n alertas novos"), 'Entre na plataforma para ver o detalhe.'.($url ? "\n$url" : '')];
+    if ($discreto) return [nome_plataforma().': '.($n === 1 ? 'há um alerta novo' : "há $n alertas novos"), 'Entre na plataforma para ver o detalhe.'.($url ? "\n$url" : '')];
     $c = '';
     foreach (array_slice($l, 0, 10) as $a) {
         $c .= ($a['nome'] !== '' ? $a['nome']."\n" : '').REDES[$a['rede']][0].' '.$a['addr']."\n".($a['dir'] === 'out' ? 'ENVIOU ' : 'RECEBEU ').n_qtd($a['qtd']).' '.$a['ativo'].($a['usd'] !== null ? ' (cerca de '.n_usd($a['usd']).')' : '')."\n"
@@ -147,15 +149,15 @@ function texto_avisos(array $l): array {
     if ($n > 10) $c .= 'E mais '.($n - 10)." movimentos.\n\n";
     return [($g ? 'ALERTA GRAVE: ' : '').$t, $c.($url ? "Ver na plataforma: $url" : '')];
 }
-function enviar_telegram(string $t): void {
+function enviar_telegram(string $chat, string $t): void {
     $c = curl_init(rtrim(def('av_tg_api', 'https://api.telegram.org'), '/').'/bot'.def('av_tg_token').'/sendMessage');
-    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_POSTFIELDS => http_build_query(['chat_id' => def('av_tg_chat'), 'text' => mb_substr($t, 0, 4000), 'disable_web_page_preview' => 'true'])]);
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_POSTFIELDS => http_build_query(['chat_id' => $chat, 'text' => mb_substr($t, 0, 4000), 'disable_web_page_preview' => 'true'])]);
     $r = curl_exec($c); $j = json_decode((string)$r, true);
     if (empty($j['ok'])) throw new RuntimeException('Telegram: '.($j['description'] ?? (curl_error($c) ?: 'sem resposta')));
 }
 /** Cliente SMTP mínimo: TLS direto (465) ou STARTTLS, com autenticação. */
-function enviar_email(string $assunto, string $corpo): void {
-    $para = array_values(array_filter(preg_split('/[\s,;]+/', def('av_email')), fn($x) => filter_var($x, FILTER_VALIDATE_EMAIL)));
+function enviar_email(string $destino, string $assunto, string $corpo): void {
+    $para = array_values(array_filter(preg_split('/[\s,;]+/', $destino), fn($x) => filter_var($x, FILTER_VALIDATE_EMAIL)));
     if (!$para) throw new RuntimeException('Endereço de email de destino inválido.');
     $h = def('av_smtp'); $p = (int)def('av_porta', '587'); $seg = def('av_seg', 'starttls'); $u = def('av_user'); $de = def('av_de') ?: (filter_var($u, FILTER_VALIDATE_EMAIL) ? $u : $para[0]);
     $f = @stream_socket_client(($seg === 'tls' ? 'tls://' : 'tcp://')."$h:$p", $en, $es, 15, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => ['peer_name' => $h, 'SNI_enabled' => true]]));
@@ -173,9 +175,11 @@ function enviar_email(string $assunto, string $corpo): void {
         if ($seg === 'starttls') { $dizer('STARTTLS', [220], 'TLS'); if (!@stream_socket_enable_crypto($f, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new RuntimeException('Email: falhou a ligação segura (certificado inválido?).'); $dizer("EHLO $eu", [250], 'apresentação'); }
         if ($u !== '') { $dizer('AUTH LOGIN', [334], 'autenticação'); $dizer(base64_encode($u), [334], 'autenticação'); $dizer(base64_encode(def('av_pass')), [235], 'autenticação'); }
         $dizer("MAIL FROM:<$de>", [250], 'remetente'); foreach ($para as $x) $dizer("RCPT TO:<$x>", [250, 251], 'destinatário'); $dizer('DATA', [354], 'mensagem');
-        fwrite($f, "From: =?UTF-8?B?".base64_encode('nao crypto análises')."?= <$de>\r\nTo: ".implode(', ', $para)."\r\nSubject: ".mb_encode_mimeheader(str_replace(["\r", "\n"], ' ', $assunto), 'UTF-8', 'B')."\r\nDate: ".date('r')."\r\nMessage-ID: <".bin2hex(random_bytes(12))."@$eu>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n".chunk_split(base64_encode($corpo))."\r\n.\r\n");
+        fwrite($f, "From: =?UTF-8?B?".base64_encode(nome_plataforma())."?= <$de>\r\nTo: ".implode(', ', $para)."\r\nSubject: ".mb_encode_mimeheader(str_replace(["\r", "\n"], ' ', $assunto), 'UTF-8', 'B')."\r\nDate: ".date('r')."\r\nMessage-ID: <".bin2hex(random_bytes(12))."@$eu>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n".chunk_split(base64_encode($corpo))."\r\n.\r\n");
         $ler([250], 'envio'); fwrite($f, "QUIT\r\n");
     } finally { fclose($f); }
 }
+/** Alertas por ler da pessoa com sessão aberta. */
+function por_ler(): int { return (int)valor('SELECT COUNT(*) FROM alertas a JOIN vigias v ON v.id=a.vigia_id WHERE a.lido=0 AND v.user_id=?', [dono()]); }
 /** O cron correu nos últimos minutos? Sem ele não há vigilância com a plataforma fechada. */
 function cron_ativo(): bool { return (int)def('cron_visto', '0') > time() - 300; }

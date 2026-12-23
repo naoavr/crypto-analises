@@ -47,7 +47,7 @@ if ($_POST && !$impede) {
         }
         define('BASE_DADOS', realpath($pasta).'/nao_crypto_'.bin2hex(random_bytes(16)).'.sqlite');
         esquema(bd());
-        q('INSERT INTO utilizadores (nome,hash,criado) VALUES (?,?,?)', [$d['nome'], password_hash($_POST['senha'], PASSWORD_DEFAULT), agora()]);
+        q("INSERT INTO utilizadores (nome,hash,papel,criado) VALUES (?,?,'admin',?)", [$d['nome'], password_hash($_POST['senha'], PASSWORD_DEFAULT), agora()]);
         if ($d['chave'] !== '') def_gravar('evm_chave', $d['chave']);
         atualizar_esquema();
         if (!file_put_contents(__DIR__.'/config.php', "<?php\ndefined('IDDCHAIN') or exit;\nconst BASE_DADOS = ".var_export(BASE_DADOS, true).";\n", LOCK_EX)) throw new RuntimeException('Não foi possível gravar o config.php.');

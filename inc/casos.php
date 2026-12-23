@@ -56,14 +56,16 @@ function criar_rastreio(int $caso, array $e, string $sentido, int $saltos, int $
 }
 
 /** Trata um nó cuja recolha já terminou. Devolve false quando não há nada a fazer. */
-function passo_rastreio(): bool {
-    $n = linha("SELECT n.*, r.caso_id, r.sentido, r.saltos, r.ramos, r.min_usd, e.rede, e.fam, e.estado est, e.aviso, e.completo, e.tx_total, e.tx_lidas
-        FROM rastreio_nos n JOIN rastreios r ON r.id=n.rastreio_id JOIN enderecos e ON e.id=n.end_id
+function passo_rastreio(): bool { try { return seguir_no(); } finally { unset($GLOBALS['dono']); } }
+function seguir_no(): bool {
+    $n = linha("SELECT n.*, r.caso_id, k.user_id, r.sentido, r.saltos, r.ramos, r.min_usd, e.rede, e.fam, e.estado est, e.aviso, e.completo, e.tx_total, e.tx_lidas
+        FROM rastreio_nos n JOIN rastreios r ON r.id=n.rastreio_id JOIN enderecos e ON e.id=n.end_id JOIN casos k ON k.id=r.caso_id
         WHERE n.motivo='' AND r.estado='ativo' AND e.estado IN ('pronto','erro') ORDER BY n.salto,r.id LIMIT 1");
     if (!$n) {
         q("UPDATE rastreios SET estado='fim' WHERE estado='ativo' AND NOT EXISTS (SELECT 1 FROM rastreio_nos n WHERE n.rastreio_id=rastreios.id AND n.motivo='')");
         return false;
     }
+    $GLOBALS['dono'] = (int)$n['user_id'];
     $fim = fn(string $m, string $d = '') => q('UPDATE rastreio_nos SET motivo=?, detalhe=? WHERE rastreio_id=? AND addr=?', [$m, $d, $n['rastreio_id'], $n['addr']])->rowCount() >= 0;
     if ($n['est'] === 'erro') return $fim('erro', (string)$n['aviso']);
     if ($n['salto'] >= $n['saltos']) return $fim('limite');
@@ -190,8 +192,8 @@ function ligacoes_comuns(int $caso, int $max = 200): array {
         GROUP BY e.rede, m.outro HAVING n>1 ORDER BY n DESC, SUM(m.usd) DESC LIMIT $max", [$caso]);
 }
 /** Movimentos entre dois endereços, vistos de quem envia ou, se não estiver analisado, de quem recebe. */
-function movimentos_entre(int $rede, string $de, string $para): array {
-    $s = fn($eu, $dir, $o) => linhas("SELECT m.* FROM movimentos m JOIN enderecos e ON e.id=m.end_id WHERE e.rede=? AND e.addr=? AND m.dir=? AND m.outro=? AND m.pos=1 AND m.falhou=0 AND m.preco_id IS NOT NULL ORDER BY m.quando DESC LIMIT 300", [$rede, $eu, $dir, $o]);
+function movimentos_entre(int $caso, int $rede, string $de, string $para): array {
+    $s = fn($eu, $dir, $o) => linhas("SELECT m.* FROM movimentos m JOIN enderecos e ON e.id=m.end_id JOIN caso_enderecos k ON k.end_id=e.id AND k.caso_id=? WHERE e.rede=? AND e.addr=? AND m.dir=? AND m.outro=? AND m.pos=1 AND m.falhou=0 AND m.preco_id IS NOT NULL ORDER BY m.quando DESC LIMIT 300", [$caso, $rede, $eu, $dir, $o]);
     $a = $s($de, 'out', $para); $b = $s($para, 'in', $de);
     return count($a) >= count($b) ? $a : $b;
 }

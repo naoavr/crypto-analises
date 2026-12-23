@@ -23,6 +23,7 @@ function trabalhar(int $seg): void {
 }
 
 function passo_endereco(array $a): void {
+    if (!rede_ativa((int)$a['rede'])) { falhar($a, 'Rede desativada pelo administrador.'); return; }
     $p = json_decode($a['passo'] ?? '', true) ?: ['fase' => 'resumo'];
     try {
         $p = $a['fam'] === 'btc' ? passo_btc($a, $p) : passo_evm($a, $p);
@@ -153,7 +154,7 @@ function ler_tx_btc(array $t, string $eu): array {
 function pedir_evm(int $rede, array $par, int $end): mixed {
     $bs = def('evm_fonte', 'blockscout') === 'blockscout';
     $chave = def('evm_chave');
-    if ($chave === '') throw new RuntimeException('Falta a chave da API EVM. Preencha-a em Definições.');
+    if ($chave === '') throw new RuntimeException('Falta a chave da API EVM. O administrador preenche-a em Definições.');
     if ($bs && in_array($rede, SEM_BLOCKSCOUT, true)) throw new RuntimeException(REDES[$rede][0].' não existe na Blockscout. Requer uma chave paga da Etherscan.');
     $base = def('evm_url') ?: ($bs ? 'https://api.blockscout.com/v2/api' : 'https://api.etherscan.io/v2/api');
     $j = obter_json($base.'?'.http_build_query([$bs ? 'chain_id' : 'chainid' => $rede] + $par + ['apikey' => $chave]), $end);

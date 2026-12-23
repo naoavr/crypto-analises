@@ -84,6 +84,10 @@ function marcas(array $i): string {
     }
     return $h;
 }
+/** Lista de redes; o app.js acerta-a pelo endereço escrito. O servidor confirma sempre pelo formato. */
+function escolher_rede(string $nome): string {
+    $h = '<select name="'.$nome.'" aria-label="Rede">'; foreach (REDES as $k => $r) if (rede_ativa($k)) $h .= '<option value="'.$k.'">'.e($r[0]).'</option>'; return $h.'</select>';
+}
 function estado(array $x): string {
     return match ($x['estado']) { 'pronto' => $x['completo'] ? 'Completa' : 'Parcial', 'erro' => '<span class="t2">Erro</span>', 'pendente' => 'Em fila', default => 'A recolher' };
 }
