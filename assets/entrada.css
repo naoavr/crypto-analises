@@ -1,19 +1,21 @@
-.porta{color-scheme:light;--g2:#a8231c;--g2f:#fbe9e7;--g1:#7d5200;--g1f:#fbf0d9;--p:#121416;--f:#f3f4f5;--c:#fff;--t:#121416;--s:#575e64;--l:#cfd4d7;--a:#121416;--ac:#fff;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
+.porta{color-scheme:light;--g2:#a8231c;--g2f:#fbe9e7;--g1:#7d5200;--g1f:#fbf0d9;--p:#1d5fe0;--f:#f3f5fa;--c:#fff;--t:#0b1f4b;--s:#55627c;--l:#d3dbe9;--a:#1d5fe0;--ac:#fff;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
 .porta canvas{position:fixed;inset:0;width:100%;height:100%}
 .porta header{position:relative;padding:40px 5vw 0;pointer-events:none}.porta header img{display:block;height:76px;width:auto}
 .porta main{position:relative;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:6vw;align-items:center;padding:32px 5vw 72px;pointer-events:none}
-.porta h1{margin:0;font-size:clamp(42px,6.6vw,124px);line-height:1.02;font-weight:700;letter-spacing:-.03em;text-wrap:balance}.porta h1 em{font-style:normal;color:#7b8288}
-.porta form{pointer-events:auto;gap:18px;padding:30px;background:var(--c);border:1px solid var(--l);border-radius:8px;box-shadow:0 24px 60px -24px rgba(18,20,22,.28)}
-.porta .form label{font-size:15px}.porta input:not([type=checkbox]){min-height:48px;margin-top:6px;border-color:#aab1b6;font-size:16px}.porta .form>button{align-self:stretch;min-height:50px;font-size:16px}.porta button:hover{background:#363b40}
+.porta h1{margin:0;font-size:clamp(42px,6.6vw,124px);line-height:1.02;font-weight:700;letter-spacing:-.03em;text-wrap:balance}.porta h1 em{font-style:normal;color:#1d5fe0}
+.porta form{pointer-events:auto;gap:18px;padding:30px;background:var(--c);border:1px solid var(--l);border-radius:8px;box-shadow:0 24px 60px -24px rgba(11,31,75,.32)}
+.porta .form label{font-size:15px}.porta input:not([type=checkbox]){min-height:48px;margin-top:6px;border-color:#aab6cb;font-size:16px}.porta .form>button{align-self:stretch;min-height:50px;font-size:16px}.porta button:hover{background:#164cb8;border-color:#164cb8}
 .porta .aviso.erro{background:#fbe9e7;color:#8f1d17}
 @media(max-width:860px){.porta header{padding:24px 20px 0}.porta header img{height:58px}.porta main{grid-template-columns:minmax(0,1fr);align-content:center;gap:32px;padding:24px 20px 40px}.porta form{padding:22px}}
 .instalador header{display:flex;justify-content:space-between;align-items:center}.instalador header span{color:var(--s)}
 .instalador main{grid-template-columns:minmax(0,1fr) minmax(0,560px);padding-top:12px;padding-bottom:36px}.instalador h1{font-size:clamp(40px,5vw,92px)}
-.instalador form{gap:13px;padding:26px 30px}.instalador h2{margin:0;font-size:18px}.instalador form h2:not(:first-of-type){margin-top:12px;padding-top:22px;border-top:1px solid var(--l)}.instalador .form .dica{margin-top:-8px;font-size:13.5px}.instalador .form a{color:var(--t)}.instalador .form label small{display:inline;margin:0;font-size:inherit;color:inherit}.instalador .form>button{margin-top:10px}
+.instalador form{gap:13px;padding:26px 30px}.instalador h2{margin:0;font-size:18px}.instalador form h2:not(:first-of-type){margin-top:12px;padding-top:22px;border-top:1px solid var(--l)}.instalador .form .dica{margin-top:-8px;font-size:13.5px}.instalador .form a{color:var(--a)}.instalador .form label small{display:inline;margin:0;font-size:inherit;color:inherit}.instalador .form>button{margin-top:10px}
 .ver-senha:not([hidden]){display:flex;align-items:center;gap:8px}.porta .ver-senha input{margin:0;width:17px;height:17px;accent-color:var(--a)}
 .verifica{list-style:none;margin:36px 0 0;padding:0;max-width:640px;pointer-events:auto}.verifica li{display:grid;grid-template-columns:26px 220px minmax(0,1fr);align-items:baseline;padding:11px 14px;background:#fff}.verifica li:first-child{border-radius:8px 8px 0 0}.verifica li:last-child{border-radius:0 0 8px 8px}.verifica li+li{border-top:1px solid var(--l)}.verifica b{font-weight:600}.verifica span{color:var(--s);overflow-wrap:anywhere}
-.verifica li::before{content:"";align-self:center;width:11px;height:11px;border-radius:50%;background:var(--t)}.verifica .aten::before{background:#fff;border:3px solid #7b8288}.verifica .nao::before{background:#b3261e}.verifica .nao span{color:#8f1d17}.verifica .espera::before{background:#aab1b6;animation:pisca .7s infinite alternate}
+.verifica li::before{content:"";align-self:center;width:11px;height:11px;border-radius:50%;background:var(--a)}.verifica .aten::before{background:#fff;border:3px solid #7f8fae}.verifica .nao::before{background:#b3261e}.verifica .nao span{color:#8f1d17}.verifica .espera::before{background:#aab6cb;animation:pisca .7s infinite alternate}
 @media(max-width:1100px){.instalador main{grid-template-columns:minmax(0,1fr)}.verifica{max-width:none}}
 @media(max-width:560px){.verifica li{grid-template-columns:26px minmax(0,1fr)}.verifica span{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.verifica .espera::before{animation:none}}
-.porta input:not([type=checkbox]){background:#fff}.porta ::placeholder{color:#6b7278}
+.porta input:not([type=checkbox]){background:#fff}.porta ::placeholder{color:#69768f}
+/* o navegador pinta os campos que preenche sozinho: mantém-se o branco */
+.porta input:-webkit-autofill{-webkit-text-fill-color:#0b1f4b;box-shadow:0 0 0 60px #fff inset;caret-color:#0b1f4b}

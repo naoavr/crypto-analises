@@ -54,10 +54,10 @@ if ($_POST && !$impede) {
         header('Location: index.php'); exit;
     } catch (RuntimeException $x) { $erros[] = $x->getMessage(); }
 }
-?><!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f4f5"><meta name="robots" content="noindex"><title>Instalar · nao crypto análises</title>
+?><!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f5fa"><meta name="robots" content="noindex"><title>Instalar · nao crypto análises</title>
 <link rel="icon" href="assets/favicon.svg?<?= VERSAO ?>" type="image/svg+xml"><link rel="stylesheet" href="assets/app.css?<?= VERSAO ?>"><link rel="stylesheet" href="assets/entrada.css?<?= VERSAO ?>"><script src="assets/entrada.js?<?= VERSAO ?>" defer></script><script src="assets/instalar.js?<?= VERSAO ?>" defer></script></head>
 <body class="porta instalador"><canvas aria-hidden="true"></canvas>
-<header><img src="assets/logo-horizontal.svg?<?= VERSAO ?>" alt="nao crypto análises" height="76"><span>Versão <?= VERSAO ?></span></header>
+<header><img src="assets/logo-horizontal-azul.svg?<?= VERSAO ?>" alt="nao crypto análises" height="76"><span>Versão <?= VERSAO ?></span></header>
 <main><section class="estado"><h1><?= $impede ? 'Falta um<br><em>pormenor.</em>' : 'Tudo a postos<br><em>para instalar.</em>' ?></h1>
 <ul class="verifica"><?php foreach ($verifica as [$n, $ok, $t, $ob]) echo '<li class="'.($ok ? 'sim' : ($ob ? 'nao' : 'aten')).'"><b>'.e($n).'</b><span>'.e($t).'</span></li>'; ?><li class="espera" data-ligacoes><b>Ligação às fontes</b><span>A verificar…</span></li></ul></section>
 <form method="post" class="form" data-instalar><?php foreach ($erros as $x) echo '<p class="aviso erro" role="alert">'.e($x).'</p>'; ?>

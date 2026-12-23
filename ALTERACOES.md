@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.9.1
+- A página de entrada e o instalador passam a usar as cores da plataforma: azul-marinho e azul sobre fundo claro.
+
 ## 0.9.0
 - Intervenientes: ao criar o caso, ou depois, identifique as pessoas e empresas do processo e as carteiras que se lhes conhecem.
 - As carteiras entram logo em análise e o nome do titular aparece no grafo, na cronologia e no relatório.
