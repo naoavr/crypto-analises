@@ -1,5 +1,13 @@
 # Alterações
 
+## 0.7.0
+- Vigilância de carteiras: aviso de cada entrada ou saída, com valor mínimo, sentido e intervalo à escolha.
+- Na Bitcoin, o aviso sai ainda antes da confirmação.
+- Transações assinaladas: associe qualquer transação a um caso, com motivo e nota. Aparecem no grafo, no relatório e no pacote de provas.
+- Movimentos recorrentes: ritmo (diário, semanal, mensal…), valor habitual, próxima data prevista e linha do tempo, por endereço, por caso e no relatório.
+- Avisos por email (SMTP) e Telegram, com opção discreta, e contador de alertas no menu.
+- O CSV volta a indicar o nome do sancionado.
+
 ## 0.6.0
 - Página Ameaças: grupos de hackers, ransomware, roubos, mixers e sancionados, pesquisáveis por nome ou endereço, com fonte e data.
 - Dados novos: listas do FBI sobre o grupo Lazarus (Bybit, Stake.com, Alphapo, CoinsPaid e Atomic Wallet) e Ransomwhere atual.

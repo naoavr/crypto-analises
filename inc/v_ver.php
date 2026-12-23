@@ -1,7 +1,7 @@
 <?php defined('IDDCHAIN') or exit;
 $rede = (int)$a['rede']; $moeda = REDES[$rede][1]; $titulo = curto($a['addr']).' · nao crypto análises'; $id = (int)$a['id'];
 $ativo = in_array($a['estado'], ['pendente', 'a_recolher'], true);
-$abas = ['contrapartes' => 'Contrapartes', 'movimentos' => 'Movimentos'] + ($a['fam'] === 'btc' ? ['conjunto' => 'Mesma entidade'] : ['tokens' => 'Tokens']) + ['atividade' => 'Atividade', 'provas' => 'Provas'];
+$abas = ['contrapartes' => 'Contrapartes', 'recorrentes' => 'Recorrentes', 'movimentos' => 'Movimentos'] + ($a['fam'] === 'btc' ? ['conjunto' => 'Mesma entidade'] : ['tokens' => 'Tokens']) + ['atividade' => 'Atividade', 'provas' => 'Provas'];
 $aba = isset($abas[$_GET['aba'] ?? '']) ? $_GET['aba'] : 'contrapartes'; $pag = max(1, (int)($_GET['pag'] ?? 1)); $por = 50; $ini = ($pag - 1) * $por;
 $cat = (string)($_GET['cat'] ?? ''); if ($cat !== 'sancao' && !isset(CATEGORIAS[$cat])) $cat = '';
 $todos = !empty($_GET['todos']); $so = (string)($_GET['com'] ?? '');
@@ -16,6 +16,7 @@ $conta = $a['fam'] === 'btc' ? (int)valor('SELECT COUNT(DISTINCT addr) FROM coga
 <h1 class="mono"><?= e($a['addr']) ?></h1></div>
 <div class="acoes"><button class="leve" data-copiar="<?= e($a['addr']) ?>">Copiar</button><a class="leve" href="<?= e(link_end($rede, $a['addr'])) ?>" target="_blank" rel="noreferrer noopener">Explorador</a><a class="leve" href="<?= url('csv', ['id' => $id]) ?>">Exportar CSV</a>
 <?php if ($cs = linhas("SELECT id,ref,titulo FROM casos WHERE estado='aberto' AND id NOT IN (SELECT caso_id FROM caso_enderecos WHERE end_id=?) ORDER BY id DESC", [$id])) { ?><form method="post" class="juntar" action="<?= url('acao', ['id' => $id]) ?>"><?= campo_csrf() ?><input type="hidden" name="acao" value="juntar"><select name="novo_caso" aria-label="Caso"><?php foreach ($cs as $x) echo '<option value="'.$x['id'].'">'.e(mb_strimwidth($x['ref'].' '.$x['titulo'], 0, 40, '…')).'</option>'; ?></select><button class="leve">Juntar ao caso</button></form><?php } ?>
+<?php if ($vg = linha('SELECT * FROM vigias WHERE end_id=? AND ativa=1', [$id])) echo '<a class="leve" href="'.url('vigilancia', ['v' => $vg['id']]).'"><span class="ponto">Em vigilância</span></a>'; else echo '<form method="post" action="'.url('vigiar').'">'.campo_csrf().'<input type="hidden" name="acao" value="nova"><input type="hidden" name="endereco" value="'.e($a['addr']).'"><input type="hidden" name="rede" value="'.$rede.'"><input type="hidden" name="intervalo" value="'.($rede ? 15 : 5).'"><input type="hidden" name="ficha" value="'.$id.'"><button class="leve">Vigiar</button></form>'; ?>
 <form method="post" action="<?= url('acao', ['id' => $id]) ?>"><?= campo_csrf() ?><button name="acao" value="atualizar"<?= $ativo ? ' disabled' : '' ?>><?= $a['estado'] === 'erro' ? 'Tentar de novo' : 'Atualizar' ?></button></form></div></section>
 
 <?php if ($ativo) { ?><p class="aviso" data-tick="<?= $id ?>" role="status">A recolher transações: <b data-lidas><?= n_int($a['tx_lidas']) ?></b><?= $a['tx_total'] !== null ? ' de '.n_int(min($a['tx_total'], $a['limite'])) : '' ?>. <span data-aviso><?= e($a['aviso']) ?></span></p><?php }
@@ -66,12 +67,12 @@ if ($aba === 'contrapartes') {
     echo '</tbody></table></div>'.paginas($total, $por, $pag, $arg); }
 } elseif ($aba === 'movimentos') {
     $total = (int)valor("SELECT COUNT(*) FROM movimentos m WHERE $filtro", $val);
-    $l = linhas("SELECT m.* FROM movimentos m WHERE $filtro ORDER BY m.quando DESC,m.id DESC LIMIT $por OFFSET $ini", $val); $i = identificar($a['fam'], array_column($l, 'outro'));
+    $l = linhas("SELECT m.* FROM movimentos m WHERE $filtro ORDER BY m.quando DESC,m.id DESC LIMIT $por OFFSET $ini", $val); $i = identificar($a['fam'], array_column($l, 'outro')); $on = onde_assinaladas(array_column($l, 'txid'));
     if (!$l) echo '<p class="vazio">Sem movimentos para mostrar.</p>'; else { ?>
 <div class="tab"><table><thead><tr><th>Data (UTC)<th>Sentido<th>Contraparte<th>Identificação<th><th>Ativo<th class="n">Valor<th>Transação</thead><tbody><?php
     foreach ($l as $x) echo '<tr'.($x['falhou'] ? ' class="falhou"' : '').'><td>'.data($x['quando']).'<td>'.['in' => 'Recebido', 'out' => 'Enviado', 'self' => 'Próprio'][$x['dir']].($x['falhou'] ? ' <span class="marca-e g1">falhou</span>' : '')
         .celula_outro($a, $x['outro'], $i).'<td>'.ativo($x, $x['preco_id']).($x['coinjoin'] ? ' <span class="marca-e g1">CoinJoin</span>' : '').($x['troco'] ? ' <span class="marca-e">possível troco</span>' : '')
-        .'<td class="n">'.par($x['qtd'], $x['usd']).'<td><a class="mono" href="'.e(link_tx($rede, $x['txid'])).'" target="_blank" rel="noreferrer noopener" title="'.e($x['txid']).'">'.e(substr($x['txid'], 0, 12)).'…</a></tr>';
+        .'<td class="n">'.par($x['qtd'], $x['usd']).'<td><a class="mono" href="'.e(link_tx($rede, $x['txid'])).'" target="_blank" rel="noreferrer noopener" title="'.e($x['txid']).'">'.e(substr($x['txid'], 0, 12)).'…</a>'.marcador($on, $rede, $x['txid'], $id).'</tr>';
     echo '</tbody></table></div>'.paginas($total, $por, $pag, $arg); }
 } elseif ($aba === 'conjunto') {
     $l = linhas("SELECT c.addr outro,COUNT(*) n FROM cogastos c WHERE c.end_id=? GROUP BY c.addr ORDER BY n DESC,c.addr LIMIT $por OFFSET $ini", [$id]); $i = identificar('btc', array_column($l, 'outro'));
@@ -80,6 +81,9 @@ if ($aba === 'contrapartes') {
         echo '<div class="tab"><table><thead><tr><th>Endereço<th>Identificação<th><th class="n">Transações em conjunto</thead><tbody>';
         foreach ($l as $x) echo '<tr>'.celula_outro($a, $x['outro'], $i).'<td class="n">'.n_int($x['n']).'</tr>';
         echo '</tbody></table></div>'.paginas($conta, $por, $pag, $arg); }
+} elseif ($aba === 'recorrentes') {
+    $l = recorrencias([$id]); echo '<div class="filtros"><span>'.e(NOTA_RECORRENCIAS).(!$a['completo'] ? ' <b>Análise parcial: podem faltar repetições mais antigas.</b>' : '').'</span></div>';
+    echo $l ? tabela_recorrencias($l, [$id => $a], false) : '<p class="vazio">Nenhuma contraparte se repete três ou mais vezes no mesmo sentido.</p>';
 } elseif ($aba === 'atividade') require __DIR__.'/v_atividade.php';
 elseif ($aba === 'provas') {
     $tp = (int)valor('SELECT COUNT(*) FROM provas WHERE end_id=?', [$id]); $l = linhas("SELECT id,quando,url,bytes,sha256 FROM provas WHERE end_id=? ORDER BY id DESC LIMIT $por OFFSET $ini", [$id]);

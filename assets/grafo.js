@@ -83,11 +83,11 @@
     const maxU = Math.max(1, ...dados.lig.map(l => l.usd)), cam = el('g', {}, mundo), cn = el('g', {}, mundo);
     for (const c of dados.conj) { c.el = el('path', { class: 'conj' }, cam); }
     for (const l of dados.lig) {
-      l.g = el('g', { class: 'lig' + (l.troco ? ' troco' : ''), tabindex: fixo ? -1 : 0, role: 'button', 'aria-label': `Ligação de ${l.usd} USD` }, cam);
+      l.g = el('g', { class: 'lig' + (l.troco ? ' troco' : '') + (l.sin ? ' assinalada' : ''), tabindex: fixo ? -1 : 0, role: 'button', 'aria-label': `Ligação de ${l.usd} USD` }, cam);
       l.alvo = el('path', { class: 'alvo' }, l.g);
       l.p = el('path', { class: 'fio', 'stroke-width': (1.2 + 4.8 * Math.sqrt(l.usd / maxU)).toFixed(1), 'marker-end': 'url(#seta)' }, l.g);
-      l.t = el('text', { 'text-anchor': 'middle' }, l.g, usd(l.usd));
-      el('title', {}, l.g, `${l.txt}\n${l.n} transação(ões), ${l.a} a ${l.b}${l.troco ? '\nPossível troco' : ''}`);
+      l.t = el('text', { 'text-anchor': 'middle' }, l.g, (l.sin ? '★ ' : '') + usd(l.usd));
+      el('title', {}, l.g, `${l.txt}\n${l.n} transação(ões), ${l.a} a ${l.b}${l.troco ? '\nPossível troco' : ''}${l.sin ? `\n${l.sin} assinalada(s) neste caso` : ''}`);
       if (!fixo) l.g.addEventListener('click', () => escolher(l.g, 'ligacao', { de: l.de, para: l.para }));
     }
     for (const n of dados.nos) {
@@ -123,7 +123,7 @@
   function limites() { const xs = dados.nos.map(n => n.x), ys = dados.nos.map(n => n.y); return [Math.min(...xs) - 20, Math.min(...ys) - 20, Math.max(...xs) + L + 20, Math.max(...ys) + A + 20]; }
   function ajustar() {
     const [a, b, c, d] = limites();
-    if (fixo) { svg.setAttribute('viewBox', `${a} ${b} ${c - a} ${d - b}`); return; }
+    if (fixo) { const w = Math.max(c - a, 900), h = Math.max(d - b, 260); svg.setAttribute('viewBox', `${(a + c - w) / 2} ${(b + d - h) / 2} ${w} ${h}`); return; } // poucos nós não crescem sem limite
     const r = caixa.getBoundingClientRect(); vista.z = Math.min(1.1, r.width / (c - a), r.height / (d - b)); vista.x = (r.width - (a + c) * vista.z) / 2; vista.y = (r.height - (b + d) * vista.z) / 2; ver();
   }
   function zoom(f, cx, cy) {

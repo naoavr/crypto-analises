@@ -105,3 +105,13 @@ tbody tr:hover{background:var(--hov)}.app .nums dd,.app .cab-pag h1,.app main>h1
 .grande{font-size:24px;margin:2px 0 2px}
 .grafo .no.sel .cx,.grafo .no:focus-visible .cx{stroke:var(--a);stroke-width:2.5}
 @media(max-width:700px){.lateral nav a{width:38px}.lateral .marca{padding:0 2px 0 8px}.lateral .marca img{width:32px;height:32px}.conta{padding:0 2px}.conta button{width:32px}}
+/* ---------- vigilância ---------- */
+.lateral nav em{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:11px;background:#d13b30;color:#fff;font-size:12.5px;font-style:normal;font-weight:600;text-align:center}.lateral nav em[hidden]{display:none}
+.por-ler td:first-child{box-shadow:inset 3px 0 var(--a)}.por-ler{font-weight:600}.por-ler small{font-weight:400}.sai::before,.entra::before{display:inline-block;width:20px;font-weight:700}.sai::before{content:"↗";color:var(--s2)}.entra::before{content:"↙";color:var(--s1)}
+.arranque.so-texto{grid-template-columns:1fr;min-height:0}.arranque.so-texto button{min-height:42px;margin-top:20px}.bloco-av{padding-top:26px;border-top:1px solid var(--l)}.bloco-av h3{margin:0;font-size:15px}.bloco-av .duas{margin:0}.form .caixa{display:flex;gap:8px;align-items:center;color:var(--t);font-size:15px}.form .caixa input{margin:0}.bloco-av .leve{min-height:40px}
+@media(max-width:1240px){.lateral nav em{position:absolute;margin:-22px 0 0 26px;padding:0 5px;min-width:17px;font-size:11px}}@media(max-width:700px){.lateral nav{overflow-x:auto;justify-content:flex-start}.lateral nav a{flex:none;width:36px}}
+.ritmo{display:block;width:130px;height:22px}.ritmo .eixo{stroke:var(--l)}.ritmo .m{stroke:var(--a);stroke-width:2;fill:none}td b+small{margin-top:1px}
+/* ---------- transações assinaladas ---------- */
+.assinalar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:3px}.assinalar .ligacao{padding:0;border:0;background:none;color:var(--s);font:inherit;font-size:13px;font-weight:400;min-height:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--l)}.assinalar .ligacao:hover{color:var(--a)}
+.assinalada.marca-e{color:var(--t);font-weight:600;text-decoration:none;white-space:nowrap}.lig.assinalada .fio{stroke:var(--t)}.lig.assinalada text{fill:var(--t);font-weight:700}[data-novo-caso][hidden],[data-juntar][hidden]{display:none!important}.nota-tx{min-width:220px;max-width:460px}#janela-tx input[readonly]{opacity:.75}
+td.acoes{display:table-cell}td.acoes form,td.acoes>button{display:block;margin:0}td.acoes form+form,td.acoes button+form{margin-top:5px}td.acoes button{width:100%}.v-ver .tab td:not(.quebra),.v-caso .lado td{overflow-wrap:normal}

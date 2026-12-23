@@ -102,11 +102,22 @@ function esquema(PDO $p): void {
     CREATE INDEX IF NOT EXISTS i_provas ON provas(end_id,id);
     CREATE TABLE IF NOT EXISTS registo (id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, quem TEXT NOT NULL, ip TEXT NOT NULL, caso_id INTEGER,
         acao TEXT NOT NULL, detalhe TEXT NOT NULL, hash TEXT NOT NULL);
+
+    CREATE TABLE IF NOT EXISTS vigias (id INTEGER PRIMARY KEY AUTOINCREMENT, end_id INTEGER NOT NULL UNIQUE REFERENCES enderecos(id) ON DELETE CASCADE, nome TEXT NOT NULL DEFAULT '', ativa INTEGER NOT NULL DEFAULT 1,
+        sentido TEXT NOT NULL DEFAULT 'ambos', min_usd REAL NOT NULL DEFAULT 0, intervalo INTEGER NOT NULL, marca TEXT NOT NULL DEFAULT '', desde TEXT NOT NULL, ultima TEXT, proxima TEXT NOT NULL,
+        falhas INTEGER NOT NULL DEFAULT 0, aviso TEXT, quem TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS alertas (id INTEGER PRIMARY KEY AUTOINCREMENT, vigia_id INTEGER NOT NULL REFERENCES vigias(id) ON DELETE CASCADE, uid TEXT NOT NULL, txid TEXT NOT NULL, quando TEXT NOT NULL, dir TEXT NOT NULL,
+        ativo TEXT NOT NULL, qtd TEXT NOT NULL, usd REAL, outros TEXT NOT NULL DEFAULT '', ident TEXT NOT NULL DEFAULT '', grave INTEGER NOT NULL DEFAULT 0, estado TEXT NOT NULL, lido INTEGER NOT NULL DEFAULT 0,
+        email INTEGER NOT NULL DEFAULT 0, tg INTEGER NOT NULL DEFAULT 0, criado TEXT NOT NULL, UNIQUE(vigia_id,uid));
+    CREATE TABLE IF NOT EXISTS caso_tx (id INTEGER PRIMARY KEY AUTOINCREMENT, caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, rede INTEGER NOT NULL, txid TEXT NOT NULL, quando TEXT NOT NULL, dir TEXT NOT NULL,
+        addr TEXT NOT NULL, outro TEXT NOT NULL, n INTEGER NOT NULL, ativo TEXT NOT NULL, qtd TEXT NOT NULL, usd REAL, conf INTEGER NOT NULL DEFAULT 1, motivo TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '', quem TEXT NOT NULL, criado TEXT NOT NULL, UNIQUE(caso_id,rede,txid));
+    CREATE INDEX IF NOT EXISTS i_caso_tx ON caso_tx(txid);
+    CREATE INDEX IF NOT EXISTS i_alertas_lido ON alertas(lido,id);
     ");
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '5') return;
+    if (def('esquema') === '6') return;
     esquema(bd());
     foreach (['etiquetas' => ['grupo TEXT', 'data TEXT'], 'sancoes' => ["nome TEXT NOT NULL DEFAULT ''"]] as $t => $cs) {
         $ha = array_column(linhas("PRAGMA table_info($t)"), 'name');
@@ -116,5 +127,5 @@ function atualizar_esquema(): void {
     ofac_inicial();
     // até à 0.3.1 faltavam preços antigos: volta a calcular os valores em USD das análises afetadas
     q("UPDATE enderecos SET estado='pendente', passo='{\"fase\":\"precos\",\"completo\":'||completo||'}', tentar_em=? WHERE estado='pronto' AND EXISTS (SELECT 1 FROM movimentos m WHERE m.end_id=enderecos.id AND m.usd IS NULL AND m.preco_id IS NOT NULL AND m.pos=1)", [agora()]);
-    def_gravar('esquema', '5');
+    def_gravar('esquema', '6');
 }

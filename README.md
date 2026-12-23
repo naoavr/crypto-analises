@@ -11,6 +11,14 @@ Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstr
 
 O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, api.blockchain.info, raw.githubusercontent.com.
 
+## Vigiar carteiras
+Em Vigilância, indique a carteira e de que quer ser avisado. **Precisa do cron de minuto a minuto**: sem ele, as verificações só acontecem com a plataforma aberta. Os avisos por email e Telegram configuram-se em Definições. O email exige saída para o servidor SMTP; o Telegram, para api.telegram.org.
+
+A vigilância depende das fontes públicas: se estiverem em baixo, o aviso atrasa-se. Não a use como único meio num bloqueio urgente de fundos.
+
+## Assinalar transações
+Em qualquer lista de movimentos, na cronologia, numa ligação do grafo ou num alerta, use "Assinalar" para associar a transação a um caso, com motivo e nota. Também pode indicar a hash. O resultado fica no separador Assinaladas do caso, no relatório e no pacote de provas.
+
 ## Cópias de segurança
 Não copie só o ficheiro `.sqlite` com a plataforma a funcionar: podem faltar os dados mais recentes, que estão no `-wal`. Use:
 `sqlite3 /caminho/nao_crypto_xxx.sqlite ".backup /caminho/copia.sqlite"` (só lê a base de dados; cria o ficheiro da cópia)

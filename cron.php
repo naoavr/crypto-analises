@@ -6,4 +6,5 @@ if (!is_file(__DIR__.'/config.php')) exit("Por instalar.\n");
 require __DIR__.'/config.php';
 require __DIR__.'/inc/boot.php';
 atualizar_esquema();
+def_gravar('cron_visto', (string)time());
 trabalhar(50);

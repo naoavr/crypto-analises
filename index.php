@@ -104,6 +104,26 @@ case 'grafo_pos': // posições arrastadas no grafo
     });
     http_response_code(204); exit;
 
+case 'assinalar':
+    if (!$post) ir('index.php');
+    parse_str((string)($_POST['volta'] ?? ''), $vq); $volta = in_array($vq['p'] ?? '', ['ver', 'caso', 'vigilancia'], true) ? 'index.php?'.http_build_query($vq) : 'index.php';
+    $tx = strtolower(trim((string)($_POST['txid'] ?? ''))); $r = ($_POST['rede'] ?? '') === '' ? null : (int)$_POST['rede'];
+    if (!preg_match('/^(0x)?[0-9a-f]{64}$/', $tx)) { aviso('A hash de uma transação tem 64 caracteres (ou 0x e 64).', 'erro'); ir($volta); }
+    $d = dados_tx($tx, $r, (int)($_POST['end'] ?? 0));
+    if (!$d) { aviso(str_starts_with($tx, '0x') ? 'Essa transação não está nas análises. Nas redes 0x, analise primeiro um dos endereços envolvidos.' : 'Essa transação não foi encontrada na rede Bitcoin, ou não tem endereços identificáveis.', 'erro'); ir($volta); }
+    if (($_POST['para_caso'] ?? '') === 'novo') {
+        $t = mb_substr(trim((string)($_POST['titulo'] ?? '')), 0, 200); $ref = mb_substr(trim((string)($_POST['ref'] ?? '')), 0, 60);
+        if ($t === '') { aviso('Indique o título do caso novo.', 'erro'); ir($volta); }
+        q('INSERT INTO casos (ref,titulo,quem,criado) VALUES (?,?,?,?)', [$ref, $t, $_SESSION['nome'], agora()]); $n = (int)bd()->lastInsertId();
+        if ($ref === '') q('UPDATE casos SET ref=? WHERE id=?', [gmdate('Y').'/'.sprintf('%03d', $n), $n]);
+        registar('Caso criado', $t, $n);
+    } else $n = (int)($_POST['para_caso'] ?? 0);
+    $c = linha('SELECT * FROM casos WHERE id=?', [$n]);
+    if (!$c || $c['estado'] !== 'aberto') { aviso($c ? 'Esse caso está fechado.' : 'Esse caso já não existe.', 'erro'); ir($volta); }
+    $nova = assinalar($n, $tx, $d, (string)($_POST['motivo'] ?? ''), (string)($_POST['nota'] ?? ''));
+    registar($nova ? 'Transação assinalada' : 'Transação assinalada alterada', $tx.': '.(MOTIVOS_TX[$_POST['motivo'] ?? ''] ?? MOTIVOS_TX['relevante']).(trim((string)($_POST['nota'] ?? '')) !== '' ? '. '.mb_substr(trim((string)$_POST['nota']), 0, 500) : ''), $n);
+    if (!empty($_POST['juntar'])) { $ei = $d['end_id'] ?: criar_endereco($d['rede'] ? 'evm' : 'btc', (int)$d['rede'], $d['addr']); if (juntar_ao_caso($n, (int)$ei)) registar('Endereço junto ao caso', REDES[$d['rede']][0].' '.$d['addr'], $n); }
+    aviso(($nova ? 'Transação assinalada no caso ' : 'Alteração guardada no caso ').$c['ref'].'.'); ir($volta);
 case 'caso_acao':
     if (!$post || !$caso) ir($de_volta);
     $e = linha('SELECT e.*, c.papel FROM enderecos e JOIN caso_enderecos c ON c.end_id=e.id AND c.caso_id=? WHERE e.id=?', [$cid, (int)($_POST['id'] ?? 0)]);
@@ -128,6 +148,10 @@ case 'caso_acao':
         case 'dados':
             q('UPDATE casos SET ref=?,titulo=?,descricao=?,estado=? WHERE id=?', [mb_substr(trim((string)$_POST['ref']), 0, 60), mb_substr(trim((string)$_POST['titulo']) ?: $caso['titulo'], 0, 200), mb_substr(trim((string)$_POST['descricao']), 0, 10000), $_POST['estado'] === 'fechado' ? 'fechado' : 'aberto', $cid]);
             registar('Dados do caso alterados', '', $cid); aviso('Dados do caso guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
+        case 'desassinalar':
+            $voltar = url('caso', ['caso' => $cid, 'aba' => 'transacoes']); $t = linha('SELECT * FROM caso_tx WHERE id=? AND caso_id=?', [(int)($_POST['tx'] ?? 0), $cid]);
+            if ($t) { q('DELETE FROM caso_tx WHERE id=?', [$t['id']]); registar('Transação retirada do caso', $t['txid'], $cid); aviso('Transação retirada do caso.'); }
+            break;
         case 'conclusoes':
             q('UPDATE casos SET conclusoes=? WHERE id=?', [mb_substr((string)$_POST['conclusoes'], 0, 50000), $cid]); registar('Conclusões alteradas', '', $cid); aviso('Conclusões guardadas.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'relatorio']); break;
         case 'provas':
@@ -228,6 +252,41 @@ case 'definicoes':
     $vista = 'definicoes'; break;
 
 case 'sair': if ($post) { $_SESSION = []; session_destroy(); } ir('index.php');
+case 'novos': // contador de alertas por ler, para o menu
+    session_write_close(); header('Content-Type: application/json'); echo json_encode(['n' => (int)valor('SELECT COUNT(*) FROM alertas WHERE lido=0')]); exit;
+case 'vigilancia': $vista = 'vigilancia'; break;
+case 'vigiar':
+    if (!$post) ir(url('vigilancia'));
+    $v = linha('SELECT v.*, e.addr FROM vigias v JOIN enderecos e ON e.id=v.end_id WHERE v.id=?', [(int)($_POST['vigia'] ?? 0)]);
+    switch ($_POST['acao'] ?? '') {
+        case 'nova':
+            try {
+                [$fam, $addr] = ler_endereco((string)($_POST['endereco'] ?? '')); $r = $fam === 'btc' ? 0 : (int)($_POST['rede'] ?? 1);
+                if (!isset(REDES[$r]) || ($fam === 'evm' && !$r)) throw new InvalidArgumentException('Escolha a rede.');
+                if ($fam === 'evm' && def('evm_chave') === '') throw new InvalidArgumentException('Para vigiar redes 0x é preciso a chave de API. Preencha-a em Definições.');
+                vigiar(criar_endereco($fam, $r, $addr), (string)($_POST['nome'] ?? ''), (string)($_POST['sentido'] ?? ''), (float)($_POST['min'] ?? 0), (int)($_POST['intervalo'] ?? 5));
+                registar('Vigilância iniciada', REDES[$r][0].' '.$addr); aviso('Carteira em observação. Será avisado de qualquer movimento a partir de agora.');
+            } catch (InvalidArgumentException $x) { aviso($x->getMessage(), 'erro'); }
+            break;
+        case 'pausar': if ($v) { q('UPDATE vigias SET ativa=0 WHERE id=?', [$v['id']]); registar('Vigilância em pausa', $v['addr']); } break;
+        case 'retomar': if ($v) { q('UPDATE vigias SET ativa=1,proxima=?,falhas=0 WHERE id=?', [agora(), $v['id']]); registar('Vigilância retomada', $v['addr']); } break;
+        case 'retirar': if ($v) { q('DELETE FROM vigias WHERE id=?', [$v['id']]); registar('Vigilância terminada', $v['addr']); aviso('Carteira retirada da vigilância. A análise mantém-se em Endereços.'); } break;
+        case 'lidos': q('UPDATE alertas SET lido=1 WHERE lido=0'); break;
+        case 'avisos':
+            $limpo = fn($k, $n = 200) => mb_substr(trim(str_replace(["\r", "\n"], ' ', (string)($_POST[$k] ?? ''))), 0, $n);
+            foreach (['email', 'smtp', 'porta', 'user', 'de', 'tg_chat'] as $k) def_gravar("av_$k", $limpo($k));
+            def_gravar('av_seg', in_array($_POST['seg'] ?? '', ['starttls', 'tls', 'nenhuma'], true) ? $_POST['seg'] : 'starttls'); def_gravar('av_discreto', empty($_POST['discreto']) ? '0' : '1');
+            foreach (['pass', 'tg_token'] as $k) if ($limpo($k) !== '') def_gravar("av_$k", $limpo($k));
+            def_gravar('av_url', ($https ? 'https' : 'http').'://'.preg_replace('/[^A-Za-z0-9.:-]/', '', $_SERVER['HTTP_HOST'] ?? '').strtok($_SERVER['REQUEST_URI'], '?').'?p=vigilancia');
+            foreach (['email', 'tg'] as $k) def_gravar("av_erro_$k", ''); def_gravar('av_tentar', '0'); registar('Avisos alterados');
+            if (empty($_POST['testar'])) { aviso('Avisos guardados.'); ir(url('definicoes').'#avisos'); }
+            if (!email_pronto() && !telegram_pronto()) aviso('Preencha o email (destino e servidor) ou o Telegram (token e chat).', 'erro');
+            foreach (['email' => email_pronto(), 'Telegram' => telegram_pronto()] as $k => $ok) if ($ok) try {
+                $k === 'email' ? enviar_email('Teste da vigilância', 'Os avisos por email estão a funcionar.') : enviar_telegram('nao crypto análises: os avisos por Telegram estão a funcionar.'); aviso("Teste enviado por $k.");
+            } catch (Throwable $x) { aviso($x->getMessage(), 'erro'); }
+            ir(url('definicoes').'#avisos');
+    }
+    ir(preg_match('/^\d+$/', (string)($_POST['ficha'] ?? '')) ? url('ver', ['id' => $_POST['ficha']]) : url('vigilancia'));
 case 'ameacas': $vista = 'ameacas'; break;
 case 'tema':
     if ($post) setcookie('tema', ($_COOKIE['tema'] ?? '') === 'escuro' ? 'claro' : 'escuro', ['expires' => time() + 31536000, 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);

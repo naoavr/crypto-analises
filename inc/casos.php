@@ -152,6 +152,11 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
         if (isset($terminais[$ele]) || ($u >= max($min, 1) && (count($por) > 1 || $c === 'sancao' || ($c && CATEGORIAS[$c][1] === 2)))) $entra[$ele] = $u;
     }
     arsort($entra); $entra = array_slice($entra, 0, 200, true);
+    $sin = []; // ligações com transações assinaladas neste caso
+    foreach (linhas("SELECT e.rede, e.addr, m.outro, m.dir, COUNT(DISTINCT m.txid) n FROM caso_tx t JOIN enderecos e ON e.rede=t.rede JOIN caso_enderecos k ON k.end_id=e.id AND k.caso_id=t.caso_id JOIN movimentos m ON m.end_id=e.id AND m.txid=t.txid WHERE t.caso_id=? AND t.motivo<>'afastada' AND m.dir<>'self' GROUP BY 1,2,3,4", [$caso]) as $s) {
+        $eu = $s['rede'].'|'.$s['addr']; $ele = $s['rede'].'|'.$s['outro']; $k = $s['dir'] === 'out' ? "$eu>$ele" : "$ele>$eu"; $sin[$k] = max($sin[$k] ?? 0, (int)$s['n']);
+        if (isset($pares[$ele])) $entra[$ele] ??= array_sum($pares[$ele]); // as assinaladas aparecem sempre, com qualquer filtro
+    }
     $pos = []; foreach (linhas('SELECT * FROM grafo_nos WHERE caso_id=?', [$caso]) as $x) $pos[$x['chave']] = $x;
     $nos = []; $ocultos = 0;
     foreach (array_merge(array_keys($no), array_keys($entra)) as $k) {
@@ -167,7 +172,7 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
         if (!isset($nos[$x], $nos[$y])) continue;
         $u = array_sum(array_column($ats, 'u')); uasort($ats, fn($p, $q) => $q['u'] <=> $p['u']); $p = reset($ats);
         $lin[] = ['de' => $x, 'para' => $y, 'usd' => round($u, 2), 'txt' => n_qtd(arredondar($p['q'])).' '.$p['ativo'].(count($ats) > 1 ? ' +'.(count($ats) - 1) : ''),
-            'n' => array_sum(array_column($ats, 'n')), 'a' => substr(min(array_column($ats, 'a')), 0, 10), 'b' => substr(max(array_column($ats, 'b')), 0, 10), 'troco' => (bool)$p['t']];
+            'n' => array_sum(array_column($ats, 'n')), 'a' => substr(min(array_column($ats, 'a')), 0, 10), 'b' => substr(max(array_column($ats, 'b')), 0, 10), 'troco' => (bool)$p['t'], 'sin' => $sin[$k] ?? 0];
     }
     $conj = [];
     foreach (linhas("SELECT '0|'||e.addr x, '0|'||c.addr y, COUNT(*) n FROM cogastos c JOIN caso_enderecos k ON k.end_id=c.end_id AND k.caso_id=? JOIN enderecos e ON e.id=c.end_id GROUP BY 1,2", [$caso]) as $c)
@@ -204,7 +209,7 @@ function csv_movimentos($f, array $a): void {
         $i = identificar($a['fam'], array_column($r, 'outro'));
         foreach ($r as $m) {
             $d = $i[$m['outro']] ?? [];
-            $l([$m['quando'], REDES[$a['rede']][0], $a['addr'], ['in' => 'recebido', 'out' => 'enviado', 'self' => 'próprio'][$m['dir']], $m['outro'], implode(' | ', array_column($d['etq'] ?? [], 'nome')), isset($d['sancao']) ? 'sim' : '',
+            $l([$m['quando'], REDES[$a['rede']][0], $a['addr'], ['in' => 'recebido', 'out' => 'enviado', 'self' => 'próprio'][$m['dir']], $m['outro'], implode(' | ', array_filter([$d['sancao_nome'] ?? '', ...array_column($d['etq'] ?? [], 'nome')])), isset($d['sancao']) ? 'sim' : '',
                 $m['ativo'], $m['contrato'], $m['contrato'] ? ($m['preco_id'] ? 'sim' : 'não') : '', str_replace('.', ',', rtrim(rtrim($m['qtd'], '0'), '.')), $m['usd'] === null ? '' : number_format($m['usd'], 2, ',', ''), $m['tipo'], $m['falhou'] ? 'sim' : '', $m['coinjoin'] ? 'sim' : '', $m['troco'] ? 'sim' : '', $m['bloco'], $m['txid']]);
         }
         if ($r) $ult = [end($r)['quando'], (int)end($r)['id']];
@@ -228,6 +233,8 @@ function pacote_prova(array $c): array {
         $f = fopen('php://temp', 'w+'); csv_movimentos($f, $e); rewind($f); $csv = stream_get_contents($f); fclose($f);
         $z->addFromString("$dir/movimentos.csv", $csv); linha_csv($man, ["$dir/movimentos.csv", hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     }
+    $f = fopen('php://temp', 'w+'); csv_assinaladas($f, (int)$c['id']); rewind($f); $csv = stream_get_contents($f); fclose($f);
+    $z->addFromString('transacoes_assinaladas.csv', $csv); linha_csv($man, ['transacoes_assinaladas.csv', hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
     rewind($man); $m = stream_get_contents($man); $h = hash('sha256', $m);
     $z->addFromString('manifesto.csv', $m); $z->addFromString('manifesto.sha256', "$h  manifesto.csv\n");
     if (!$z->close()) throw new RuntimeException('Não foi possível gravar o ZIP.');

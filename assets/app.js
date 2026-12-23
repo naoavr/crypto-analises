@@ -13,6 +13,20 @@ document.addEventListener('click', ev => {
   const a = ev.target.closest('[data-abre]'); if (a) document.getElementById(a.dataset.abre).showModal();
   if (ev.target.closest('[data-fecha]') || ev.target.tagName === 'DIALOG') ev.target.closest('dialog').close();
 });
+/* assinalar transação: uma só janela, preenchida a partir do botão */
+const jtx = document.getElementById('janela-tx');
+if (jtx) {
+  const f = jtx.querySelector('form').elements, novo = jtx.querySelector('[data-novo-caso]'), junta = jtx.querySelector('[data-juntar]'), padrao = f.para_caso.value;
+  const ver = () => { novo.hidden = f.para_caso.value !== 'novo'; f.titulo.required = !novo.hidden; };
+  f.para_caso.addEventListener('change', ver);
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-assinalar]'); if (!b) return;
+    const d = b.dataset, edita = 'motivo' in d;
+    f.txid.value = d.assinalar; f.txid.readOnly = !!d.assinalar; f.rede.value = d.rede; f.end.value = d.end; f.motivo.value = d.motivo || 'relevante'; f.nota.value = d.nota || '';
+    f.para_caso.value = d.caso || padrao; if (f.para_caso.selectedIndex < 0) f.para_caso.value = 'novo';
+    junta.hidden = edita; f.juntar.checked = !edita; ver(); jtx.showModal(); (d.assinalar ? f.motivo : f.txid).focus();
+  });
+}
 document.querySelector('[data-imprimir]')?.addEventListener('click', () => print());
 
 const caixa = document.querySelector('[data-tick]');
@@ -39,4 +53,12 @@ if (caixa) (async () => {
     } catch { falhas++; }
     await new Promise(k => setTimeout(k, 1500));
   }
+})();
+
+/* contador de alertas no menu e no título, para se notar mesmo noutro separador */
+(() => {
+  const m = document.querySelector('[data-novos]'); if (!m) return;
+  const base = document.title, mostra = n => { m.textContent = n; m.hidden = !n; document.title = n ? `(${n}) ${base}` : base; };
+  mostra(Number(m.textContent));
+  setInterval(async () => { try { const r = await fetch('index.php?p=novos'); if (r.ok && !r.redirected) mostra((await r.json()).n); } catch {} }, 60000);
 })();

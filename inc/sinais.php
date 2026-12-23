@@ -29,6 +29,10 @@ function sinais(array $a): array {
         $s[] = [$g[1], 'Transações diretas com: '.$g[0], "{$x['n']} endereço(s), {$x['t']} transação(ões). Recebido ".n_usd($x['r']).', enviado '.n_usd($x['v']).quem($x['q'])
             .($x['cat'] === 'exchange' ? '. As exchanges costumam ter a identidade do cliente.' : ''), $x['cat']];
     }
+    if ($rg = array_filter(recorrencias([$id]), fn($x) => $x['regular'])) {
+        $p = $rg[array_key_first($rg)];
+        $s[] = [0, 'Movimentos regulares', count($rg).' contraparte(s) com ritmo fixo. A principal: '.($p['dir'] === 'out' ? 'envia' : 'recebe').', cadência '.mb_strtolower($p['cadencia']).', '.n_int($p['n']).' vezes. Ver separador Recorrentes.', null];
+    }
     if ($a['fam'] === 'btc') {
         $n = (int)valor('SELECT COUNT(DISTINCT txid) FROM movimentos WHERE end_id=? AND coinjoin=1', [$id]);
         if ($n) $s[] = [1, 'Padrão de CoinJoin', "$n transação(ões) com cinco ou mais saídas iguais. A origem dos fundos fica misturada.", null];

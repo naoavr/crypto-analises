@@ -10,7 +10,7 @@ function trabalhar(int $seg): void {
     if (!$tranca || !flock($tranca, LOCK_EX | LOCK_NB)) return;
     try {
         do {
-            if (!passo_dados($fim) && !passo_rastreio()) {
+            if (!passo_vigia() && !passo_avisos() && !passo_dados($fim) && !passo_rastreio()) {
                 $a = linha("SELECT * FROM enderecos WHERE estado IN ('pendente','a_recolher') AND tentar_em<=? ORDER BY tentar_em,id LIMIT 1", [agora()]);
                 if (!$a) return;
                 passo_endereco($a);
