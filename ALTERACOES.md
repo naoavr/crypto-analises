@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.9.3
+- Correção: ao criar um interveniente, o registo de ações dizia "alterado" em vez de "acrescentado".
+
 ## 0.9.2
 - "Caso" passa a "processo" em toda a plataforma, no relatório e no pacote de provas.
 

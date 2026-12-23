@@ -46,10 +46,10 @@ function ler_interveniente(array $p): array {
 }
 /** Grava um interveniente já validado. Devolve o id. */
 function gravar_interveniente(int $caso, int $id, array $d, array $carteiras): int {
-    $k = array_keys($d);
+    $k = array_keys($d); $novo = !$id;
     if ($id) q('UPDATE intervenientes SET '.implode('=?,', $k).'=? WHERE id=? AND caso_id=?', [...array_values($d), $id, $caso]);
     else { q('INSERT INTO intervenientes (caso_id,'.implode(',', $k).',criado) VALUES (?'.str_repeat(',?', count($k)).',?)', [$caso, ...array_values($d), agora()]); $id = (int)bd()->lastInsertId(); }
-    registar(func_get_arg(1) ? 'Interveniente alterado' : 'Interveniente acrescentado', "n.º $id, ".QUALIDADES[$d['qualidade']], $caso);
+    registar($novo ? 'Interveniente acrescentado' : 'Interveniente alterado', "n.º $id, ".QUALIDADES[$d['qualidade']], $caso);
     foreach ($carteiras as [$a, $r, $rot]) {
         if (valor('SELECT 1 FROM inter_carteiras WHERE inter_id=? AND addr=? AND rede IS ?', [$id, $a, $r])) continue;
         q('INSERT INTO inter_carteiras (inter_id,addr,rede,rotulo,criado) VALUES (?,?,?,?,?)', [$id, $a, $r, $rot, agora()]);
