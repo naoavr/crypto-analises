@@ -64,19 +64,42 @@ if (caixa) (async () => {
 })();
 
 /* a rede acerta-se pelo endereço: bc1, 1 e 3 são Bitcoin; 0x são as restantes */
-for (const f of document.querySelectorAll('[data-rede-auto]')) {
-  const c = f.elements.endereco, s = f.querySelector('select[aria-label=Rede]'), g = f.querySelector('.redes'); let evm = null;
-  const nota = g && document.createElement('span'); if (nota) { nota.className = 'rede-btc'; nota.textContent = 'Bitcoin'; nota.hidden = true; g.append(nota); }
+const eBtc = v => /^(bitcoin:)?(bc1|[13][1-9A-HJ-NP-Za-km-z])/i.test(v), e0x = v => /^(ethereum:)?0x/i.test(v);
+for (const f of document.querySelectorAll('[data-rede-auto]')) { // listas simples: uma só rede
+  const c = f.elements.endereco, s = f.querySelector('select[aria-label=Rede]'); let evm = null; if (!s) continue;
   const acerta = () => {
-    const v = c.value.trim(), btc = /^(bitcoin:)?(bc1|[13][1-9A-HJ-NP-Za-km-z])/i.test(v), ox = /^(ethereum:)?0x/i.test(v);
-    if (g) { nota.hidden = !btc; for (const l of g.querySelectorAll('label')) l.hidden = btc; }
-    if (!s) return;
+    const v = c.value.trim(), btc = eBtc(v), ox = e0x(v);
     for (const o of s.options) o.disabled = o.value === '0' ? ox : btc;
     if (btc && s.value !== '0') { evm = s.value; s.value = '0'; }
     if (ox && (s.value === '0' || !s.value)) s.value = evm || [...s.options].find(o => o.value !== '0')?.value || '';
   };
   c.addEventListener('input', acerta); acerta();
 }
+/* seletor de várias redes: o botão mostra a rede reconhecida ou as escolhidas */
+function redes(d) {
+  const f = d.closest('form'), livre = 'livre' in d.dataset, c = livre ? null : f.elements.endereco, cx = [...d.querySelectorAll('input')], uteis = cx.filter(x => !x.disabled), marcas = d.querySelector('[data-marcas]'), resumo = d.querySelector('[data-resumo]'), todas = d.querySelector('[data-todas]');
+  const marca = (t, k) => { const s = document.createElement('span'); s.className = 'rb rb-' + k; s.textContent = t; return s; };
+  let era = '';
+  const ver = () => {
+    const v = c ? c.value.trim() : '', modo = livre || e0x(v) ? 'evm' : eBtc(v) ? 'btc' : '', on = uteis.filter(x => x.checked), tudo = on.length === uteis.length;
+    d.dataset.modo = modo; d.querySelector('summary').ariaDisabled = modo === 'evm' ? null : 'true';
+    if (modo === 'evm') { marcas.replaceChildren(...on.slice(0, 3).map(x => x.nextElementSibling.cloneNode(true))); resumo.textContent = !on.length ? 'Escolher' : on.length === 1 ? on[0].closest('label').children[2].textContent : tudo ? `Todas (${on.length})` : on.length + ' redes'; if (!on.length) marcas.replaceChildren(marca('?', 'x')); }
+    else { marcas.replaceChildren(modo ? marca('BTC', 0) : marca('?', 'x')); resumo.textContent = !modo ? 'Automática' : 'semBtc' in d.dataset ? 'Bitcoin desativada' : 'Bitcoin'; d.open = false; }
+    todas.hidden = uteis.length < 2; todas.textContent = tudo ? 'Só ' + uteis[0]?.closest('label').children[2].textContent : 'Escolher todas';
+    if (modo === 'evm' && era !== 'evm' && 'abreRedes' in f.dataset && innerWidth > 700 && document.activeElement === c) d.open = true;
+    era = modo;
+  };
+  c?.addEventListener('input', ver); d.addEventListener('change', ver);
+  d.addEventListener('click', ev => {
+    if (ev.target.closest('summary') && d.dataset.modo !== 'evm') { ev.preventDefault(); c.focus(); }
+    if (ev.target.closest('[data-todas]')) { const t = uteis.every(x => x.checked); uteis.forEach((x, k) => { x.checked = !t || !k; }); ver(); }
+  });
+  d.addEventListener('keydown', ev => { if (ev.key === 'Escape' && d.open) { ev.stopPropagation(); ev.preventDefault(); d.open = false; d.querySelector('summary').focus(); } });
+  if (!livre) f.addEventListener('submit', ev => { if (d.dataset.modo === 'evm' && !uteis.some(x => x.checked)) { ev.preventDefault(); d.open = true; uteis[0]?.focus(); } });
+  ver();
+}
+document.querySelectorAll('[data-redes]').forEach(redes);
+document.addEventListener('click', ev => document.querySelectorAll('[data-redes][open]').forEach(d => { if (!d.contains(ev.target) && !d.closest('form').elements.endereco?.contains(ev.target)) d.open = false; }));
 
 /* só o painel da direita desliza: recebe o foco para o teclado e recupera a posição quando a página é recarregada */
 document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -92,7 +115,7 @@ const inters = document.querySelector('[data-inters]');
 if (inters) {
   const lista = inters.querySelector('[data-lista]'), molde = inters.querySelector('template'); let prox = lista.children.length + 1, mudou = false;
   const conta = () => lista.querySelectorAll('[data-num]').forEach((h, k) => { h.textContent = 'Interveniente ' + (k + 1); });
-  const mais = foco => { const d = document.createElement('div'); d.innerHTML = molde.innerHTML.replaceAll('i[N]', `i[${prox++}]`); const n = d.firstElementChild; lista.append(n); conta(); if (foco) { n.scrollIntoView({ block: 'nearest' }); n.querySelector('select').focus({ preventScroll: true }); } };
+  const mais = foco => { const d = document.createElement('div'); d.innerHTML = molde.innerHTML.replaceAll('i[N]', `i[${prox++}]`); const n = d.firstElementChild; lista.append(n); n.querySelectorAll('[data-redes]').forEach(redes); conta(); if (foco) { n.scrollIntoView({ block: 'nearest' }); n.querySelector('select').focus({ preventScroll: true }); } };
   inters.addEventListener('click', ev => {
     if (ev.target.closest('[data-mais]')) mais(true);
     const t = ev.target.closest('[data-tirar]'); if (!t) return;

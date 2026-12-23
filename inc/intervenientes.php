@@ -90,15 +90,14 @@ function identificacao(array $i): array {
 function campos_interveniente(string $n, array $v, bool $tirar): string {
     $c = fn($k) => e(is_string($v[$k] ?? null) ? $v[$k] : ''); $t = fn($k, $rot, $x = '') => "<label>$rot<input name=\"i[$n][$k]\" value=\"".$c($k)."\" maxlength=\"".(CAMPOS_INTER[$k] ?? 20)."\" autocomplete=\"off\" $x></label>";
     $s = fn($k, $rot, $l, $om = '') => "<label>$rot<select name=\"i[$n][$k]\">".implode('', array_map(fn($a, $b) => '<option value="'.$a.'"'.((string)($v[$k] ?? $om) === (string)$a ? ' selected' : '').">$b</option>", array_keys($l), $l)).'</select></label>';
-    $rs = redes_evm(); $on = isset($v['redes']) ? array_map('intval', (array)$v['redes']) : [array_key_first($rs) ?? 0];
-    $rd = ''; foreach ($rs as $k => $r) $rd .= "<label><input type=\"checkbox\" name=\"i[$n][redes][]\" value=\"$k\"".(in_array($k, $on, true) ? ' checked' : '').'> '.e($r[0]).'</label>';
+    $rd = seletor_redes("i[$n][redes][]", 'solto', isset($v['redes']) ? array_map('intval', (array)$v['redes']) : null, true);
     return '<fieldset class="inter-f" data-inter><div class="cab-sec"><h3 data-num>Interveniente</h3>'.($tirar ? '<button type="button" class="leve t2" data-tirar>Retirar</button>' : '').'</div><div class="grelha4">'
         .$s('qualidade', 'Qualidade no processo', QUALIDADES, 'suspeito').$s('tipo', 'Tipo', ['singular' => 'Pessoa singular', 'coletiva' => 'Pessoa coletiva']).$t('nome', 'Nome completo ou denominação').$t('alcunha', 'Alcunha ou nome de utilizador')
         .$t('nif', 'NIF ou NIPC').$s('doc_tipo', 'Documento', DOCUMENTOS).$t('doc_num', 'N.º do documento').'<label>Nascimento ou constituição<input type="date" name="i['.$n.'][nascimento]" value="'.$c('nascimento').'"></label>'
         .$t('nacionalidade', 'Nacionalidade').$t('naturalidade', 'Naturalidade').'<div class="dupla">'.$t('filiacao', 'Filiação ou representantes legais').'</div>'
         .'<div class="dupla">'.$t('morada', 'Morada').'</div>'.$t('telefone', 'Telefone').$t('email', 'Email', 'inputmode="email"')
         .'<div class="dupla"><label>'.(empty($v['id']) ? 'Carteiras conhecidas' : 'Acrescentar carteiras').'<textarea name="i['.$n.'][carteiras]" rows="4" class="mono" spellcheck="false" placeholder="Um endereço por linha. Pode juntar uma descrição a seguir:&#10;bc1q… conta indicada na queixa">'.$c('carteiras').'</textarea></label>'
-        .($rd ? '<fieldset class="redes"><legend>Redes dos endereços 0x</legend>'.$rd.'</fieldset>' : '').'</div><div class="dupla"><label>Observações<textarea name="i['.$n.'][nota]" rows="4" maxlength="5000">'.$c('nota').'</textarea></label></div></div></fieldset>';
+        .$rd.'</div><div class="dupla"><label>Observações<textarea name="i['.$n.'][nota]" rows="4" maxlength="5000">'.$c('nota').'</textarea></label></div></div></fieldset>';
 }
 function csv_intervenientes($f, int $caso): void {
     fwrite($f, "\xEF\xBB\xBF"); linha_csv($f, ['Qualidade', 'Tipo', 'Nome', 'Alcunha', 'NIF/NIPC', 'Documento', 'N.º do documento', 'Nascimento/constituição', 'Nacionalidade', 'Naturalidade', 'Filiação/representantes', 'Morada', 'Telefone', 'Email', 'Observações', 'Carteiras']);

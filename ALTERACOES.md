@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.9.4
+- Nova escolha de redes: uma só barra, com a rede reconhecida pelo endereço e, nos endereços 0x, uma lista para escolher uma, várias ou todas. O mesmo seletor é usado na pesquisa do topo, nos processos e nos intervenientes.
+
 ## 0.9.3
 - Correção: ao criar um interveniente, o registo de ações dizia "alterado" em vez de "acrescentado".
 

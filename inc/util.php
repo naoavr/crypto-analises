@@ -84,6 +84,17 @@ function marcas(array $i): string {
     }
     return $h;
 }
+const SIGLAS = [0 => 'BTC', 1 => 'ETH', 137 => 'POL', 42161 => 'ARB', 10 => 'OP', 8453 => 'BASE', 100 => 'GNO', 56 => 'BNB'];
+/** Seletor de várias redes 0x. O app.js mostra no botão a rede reconhecida pelo endereço; sem JavaScript, abre e escolhe-se à mão. $livre: há vários endereços, a escolha está sempre disponível. */
+function seletor_redes(string $nome, string $classe = '', ?array $on = null, bool $livre = false): string {
+    $rs = redes_evm(); $es = def('evm_fonte', 'blockscout') === 'etherscan'; $pago = $es ? PAGO_ETHERSCAN : SEM_BLOCKSCOUT; $on ??= [array_key_first($rs) ?? 0]; $l = '';
+    foreach ($rs as $k => $r) { $p = in_array($k, $pago, true); $fora = $p && !$es; // na Blockscout não há como a consultar
+        $l .= '<label class="redes-l"><input type="checkbox" name="'.$nome.'" value="'.$k.'"'.(in_array($k, $on, true) && !$fora ? ' checked' : '').($fora ? ' disabled' : '').'><span class="rb rb-'.$k.'" aria-hidden="true">'.SIGLAS[$k].'</span><span>'.e($r[0]).'</span>'.($p ? '<small>'.($es ? 'Plano pago' : 'Chave paga').'</small>' : '').'</label>'; }
+    if (!$rs && $livre) return '';
+    return '<details class="redes-s '.$classe.'" data-redes'.($livre ? ' data-livre' : '').(rede_ativa(0) ? '' : ' data-sem-btc').'><summary><span class="rb-g" data-marcas></span><span class="redes-t"><small>'.($livre ? 'Redes dos endereços 0x' : 'Rede').'</small><b data-resumo>'.($livre ? 'Escolher' : 'Automática').'</b></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></summary>'
+        .'<div class="redes-p"><div class="redes-c"><b>Redes a analisar</b><button type="button" data-todas>Escolher todas</button></div>'.($l ?: '<p class="dica">As redes 0x estão desativadas.</p>')
+        .($rs && def('evm_chave') === '' ? '<p class="dica">Falta a chave de API para as redes 0x. '.(e_admin() ? '<a href="'.url('definicoes', ['sec' => 'ligacoes']).'">Configurar chave gratuita</a>' : 'Peça ao administrador.').'</p>' : '').'</div></details>';
+}
 /** Lista de redes; o app.js acerta-a pelo endereço escrito. O servidor confirma sempre pelo formato. */
 function escolher_rede(string $nome): string {
     $h = '<select name="'.$nome.'" aria-label="Rede">'; foreach (REDES as $k => $r) if (rede_ativa($k)) $h .= '<option value="'.$k.'">'.e($r[0]).'</option>'; return $h.'</select>';
