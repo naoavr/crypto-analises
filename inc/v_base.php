@@ -1,0 +1,6 @@
+<?php defined('IDDCHAIN') or exit; ?><!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e($titulo ?? 'NAO Crypto Análises') ?></title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/app.css?<?= VERSAO ?>"><script src="assets/app.js?<?= VERSAO ?>" defer></script><?php if ($vista === 'caso') echo '<script src="assets/grafo.js?'.VERSAO.'" defer></script>'; ?></head><body data-csrf="<?= $token ?>">
+<header class="topo"><a class="marca" href="index.php"><img src="assets/logo.svg" alt="" width="26" height="26">NAO Crypto Análises</a><nav><?php
+foreach (['casos' => 'Casos', 'enderecos' => 'Endereços', 'etiquetas' => 'Etiquetas', 'registo' => 'Registo', 'definicoes' => 'Definições'] as $k => $t) echo '<a href="'.url($k).'"'.($vista === $k || ($k === 'casos' && ($vista === 'caso' || ($vista === 'ver' && $caso))) || ($k === 'enderecos' && ($vista === 'inicio' || ($vista === 'ver' && !$caso))) ? ' aria-current="page"' : '').">$t</a>"; ?></nav>
+<form method="post" action="<?= url('sair') ?>"><?= campo_csrf() ?><button class="leve">Sair</button></form></header>
+<main class="v-<?= $vista ?>"><?php foreach ($avisos as [$k, $t]) echo '<p class="aviso '.$k.'" role="status">'.e($t).'</p>'; echo $corpo; ?></main></body></html>

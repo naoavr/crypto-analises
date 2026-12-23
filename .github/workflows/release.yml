@@ -1,0 +1,21 @@
+name: Publicar versão
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar sintaxe
+        run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Criar a release se a versão for nova
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(./empacotar.sh)
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v já existe"; exit 0; fi
+          awk -v v="$v" '$0 ~ "^## " {p = ($2 == v); next} p' ALTERACOES.md > notas.txt
+          gh release create "v$v" "dist/nao-crypto-analises-$v.zip" --title "$v" --notes-file notas.txt --target "$GITHUB_SHA"

@@ -1,0 +1,46 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-escuro.svg"><img src="assets/logo-horizontal.svg" alt="NAO Crypto Análises" height="72"></picture>
+
+Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstring, zlib) com SQLite 3.32 ou superior.
+
+## Instalar
+1. Descarregar `nao-crypto-analises-X.Y.Z.zip` da [release mais recente](https://github.com/naoavr/crypto-analises/releases/latest), extrair para a raiz do site e abrir o domínio no browser. Faça-o de seguida: até instalar, qualquer visitante vê o instalador.
+2. Confirmar a pasta da base de dados. O ideal é uma pasta fora do site; a proposta (`dados/`) fica com permissões 0700 e um nome de ficheiro aleatório.
+3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições.
+4. Opcional, recomendado: cron de minuto a minuto, sempre com o utilizador do site (nunca root, para não ficarem ficheiros da base de dados com o dono errado): `php /caminho/do/site/cron.php`
+   Sem cron, a recolha só avança com a página da análise aberta.
+
+O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, raw.githubusercontent.com.
+
+## Cópias de segurança
+Não copie só o ficheiro `.sqlite` com a plataforma a funcionar: podem faltar os dados mais recentes, que estão no `-wal`. Use:
+`sqlite3 /caminho/nao_crypto_xxx.sqlite ".backup /caminho/copia.sqlite"` (só lê a base de dados; cria o ficheiro da cópia)
+
+A base de dados tem de estar num disco local, não numa partilha de rede (NFS/SMB).
+
+## Como interpretar
+- "Sancionado" vem só da lista OFAC atual. "Já constou como sancionado" é histórico. As listas da UE e da ONU não estão incluídas.
+- As etiquetas públicas (GraphSense TagPacks) são de terceiros e podem estar desatualizadas. Confirmar na fonte antes de usar num relatório.
+- "Mesma entidade" e "possível troco" são indícios, não prova.
+- Só se verificam ligações diretas (um salto). Horas em UTC. Valores em USD ao preço diário.
+- Transações Bitcoin por confirmar e NFT não são recolhidos.
+
+## Investigar um caso
+1. Em Casos, crie o caso e junte os endereços conhecidos, com o papel de cada um.
+2. No Grafo, selecione um endereço e use "Seguir o dinheiro": para onde foi ou de onde veio, por saltos. Pára em exchanges, mixers, outros serviços identificados, endereços com muito movimento e ao fim de 60 endereços.
+3. Veja Ligações comuns e Cronologia, classifique os endereços e escreva as conclusões em Relatório.
+4. Em Provas, exporte o ZIP: respostas originais, CSV e manifesto SHA-256. Guarde o SHA-256 do manifesto fora do servidor.
+
+A exportação de provas precisa da extensão PHP zip.
+
+## Atualizar
+Em Definições, "Procurar atualizações" e depois "Atualizar". A plataforma descarrega a release mais recente deste repositório, confirma o SHA-256, guarda uma cópia dos ficheiros e da base de dados em `copias/` (na pasta da base de dados) e só depois substitui. Pode também ligar a instalação automática, que corre no cron.
+
+Requer a extensão PHP zip, que os ficheiros pertençam ao utilizador do site e saída HTTPS para api.github.com, github.com e *.githubusercontent.com.
+
+Para repor uma versão: extraia o ZIP de `copias/` para a raiz do site e, se necessário, copie o `.sqlite` correspondente por cima da base de dados, com a plataforma parada.
+
+## Publicar uma versão
+1. Altere `VERSAO` em `inc/boot.php` e descreva as alterações em `ALTERACOES.md`.
+2. Envie para `main`. O GitHub Actions cria a release e o pacote.
+
+Quem conseguir escrever neste repositório consegue pôr código nos servidores que o seguem. Use autenticação de dois fatores na conta.

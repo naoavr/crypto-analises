@@ -1,0 +1,6 @@
+config.php
+dados/
+dist/
+ficheiros.txt
+*.sqlite*
+*.novo

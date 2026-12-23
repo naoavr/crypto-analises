@@ -1,0 +1,8 @@
+<?php defined('IDDCHAIN') or exit; $titulo = 'Casos · NAO Crypto Análises';
+$l = linhas("SELECT c.*, (SELECT COUNT(*) FROM caso_enderecos k WHERE k.caso_id=c.id) n, (SELECT COUNT(*) FROM caso_enderecos k JOIN enderecos e ON e.id=k.end_id WHERE k.caso_id=c.id AND e.estado IN ('pendente','a_recolher')) p,
+    (SELECT MAX(quando) FROM registo r WHERE r.caso_id=c.id) ult FROM casos c ORDER BY c.estado, c.id DESC");
+if (def('etiquetas_pos') !== 'fim') echo '<p class="aviso" data-tick="0">A carregar as etiquetas públicas. Demora alguns minutos e só acontece uma vez; pode começar a trabalhar.</p>'; ?>
+<div class="lado"><section><h1>Casos</h1><?php if (!$l) echo '<p class="vazio">Ainda não há casos. Crie o primeiro no formulário desta página.</p>'; else { ?>
+<div class="tab"><table><thead><tr><th>Referência<th>Título<th class="n">Endereços<th>Estado<th>Criado por<th>Última ação (UTC)</thead><tbody><?php foreach ($l as $c) echo '<tr><td><a href="'.url('caso', ['caso' => $c['id']]).'">'.e($c['ref']).'</a><td class="quebra">'.e($c['titulo']).'<td class="n">'.n_int($c['n']).'<td>'.($c['estado'] === 'aberto' ? 'Aberto' : 'Fechado').($c['p'] ? ' <span class="marca-e">'.n_int($c['p']).' em recolha</span>' : '').'<td>'.e($c['quem']).'<td>'.data($c['ult']).'</tr>'; ?></tbody></table></div><?php } ?></section>
+<section><h2>Novo caso</h2><form method="post" class="form" action="<?= url('casos') ?>"><?= campo_csrf() ?><label>Título<input name="titulo" maxlength="200" required></label>
+<label>Referência ou n.º de processo<input name="ref" maxlength="60" placeholder="Automática se ficar vazia"></label><label>Descrição<textarea name="descricao" rows="4"></textarea></label><button>Criar caso</button></form></section></div>
