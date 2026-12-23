@@ -1,5 +1,9 @@
 # Alterações
 
+## 0.3.1
+- Página de entrada em tons claros, com brancos, cinzas e pretos, e rede animada em profundidade.
+- Logótipo NAO.
+
 ## 0.3.0
 - Novo nome e logótipo: NAO Crypto Análises.
 - Casos, com o papel de cada endereço.

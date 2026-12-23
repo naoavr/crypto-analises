@@ -1,14 +1,16 @@
 'use strict';
-/* Grafo de transações em fundo. De tempos a tempos, um rasto âmbar segue os fundos de endereço em endereço até ao destino. */
+/* Grafo de transações em fundo. De tempos a tempos, um rasto preto segue os fundos de endereço em endereço até ao destino. */
 (() => {
   const tela = document.querySelector('canvas'), c = tela.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion: reduce)');
   const hex = '0123456789abcdef', alea = Math.random, falso = () => '0x' + Array.from({ length: 4 }, () => hex[alea() * 16 | 0]).join('') + '…' + Array.from({ length: 4 }, () => hex[alea() * 16 | 0]).join('');
-  let L, A, cols, fios, grelha, rasto, rato = { x: -999, y: -999 }, ant = 0;
+  let L, A, fundo, longe, tempo = 0, ondas = [], desvio = { x: 0, y: 0 }, cols, fios, grelha, rasto, rato = { x: -999, y: -999 }, ant = 0;
 
   function montar() {
     const d = Math.min(2, devicePixelRatio || 1); L = innerWidth; A = innerHeight; tela.width = L * d; tela.height = A * d; c.setTransform(d, 0, 0, d, 0, 0);
     const n = Math.max(4, Math.round(L / 190)), m = Math.max(5, Math.round(A / 118)); cols = [];
-    for (let i = 0; i <= n; i++) cols.push(Array.from({ length: m }, (_, j) => ({ i, j, x: (i + (alea() - .5) * .5) * L / n, y: (j + .5 + (i % 2 ? .25 : -.25) + (alea() - .5) * .5) * A / m, r: 2.5 + alea() * alea() * 5, luz: 0, sai: [] })));
+    for (let i = 0; i <= n; i++) cols.push(Array.from({ length: m }, (_, j) => { const bx = (i + (alea() - .5) * .5) * L / n, by = (j + .5 + (i % 2 ? .25 : -.25) + (alea() - .5) * .5) * A / m; return { i, j, bx, by, x: bx, y: by, f: alea() * 7, r: 2.6 + alea() * alea() * 5.5, oco: alea() < .4, luz: 0, sai: [] }; }));
+    fundo = c.createRadialGradient(L * .5, A * .42, 0, L * .5, A * .42, Math.hypot(L, A) * .62); fundo.addColorStop(0, '#ffffff'); fundo.addColorStop(.55, '#f6f7f8'); fundo.addColorStop(1, '#dfe2e4');
+    longe = Array.from({ length: Math.round(L * A / 21000) }, () => ({ x: alea() * L, y: alea() * A, vx: (alea() - .5) * 9, vy: (alea() - .5) * 9 })); ondas = [];
     grelha = cols.flat(); fios = [];
     for (let i = 0; i < n; i++) for (const a of cols[i]) {
       const perto = [...cols[i + 1]].sort((p, q) => Math.abs(p.y - a.y) - Math.abs(q.y - a.y)), k = 1 + (alea() * 2.4 | 0);
@@ -34,29 +36,42 @@
   }
   function disco(x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
+  /* Camada de trás: malha distante, mais clara e mais lenta, que dá profundidade. */
+  function malha(dt) {
+    const px = desvio.x * -8, py = desvio.y * -8, max = 165; c.lineWidth = 1;
+    for (const p of longe) { p.x = (p.x + p.vx * dt + L + 60) % (L + 60); p.y = (p.y + p.vy * dt + A + 60) % (A + 60); }
+    for (let i = 0; i < longe.length; i++) { const a = longe[i]; for (let j = i + 1; j < longe.length; j++) { const b = longe[j], dx = a.x - b.x, dy = a.y - b.y, q = dx * dx + dy * dy; if (q < max * max) { c.strokeStyle = `rgba(120,128,134,${.17 * (1 - Math.sqrt(q) / max)})`; c.beginPath(); c.moveTo(a.x + px - 30, a.y + py - 30); c.lineTo(b.x + px - 30, b.y + py - 30); c.stroke(); } } }
+    c.fillStyle = 'rgba(150,157,163,.38)'; for (const p of longe) disco(p.x + px - 30, p.y + py - 30, 1.8);
+  }
   function pintar(dt) {
-    c.fillStyle = '#05201b'; c.fillRect(0, 0, L, A);
+    tempo += dt; c.fillStyle = fundo; c.fillRect(0, 0, L, A);
+    const ax = rato.x < 0 ? 0 : rato.x / L - .5, ay = rato.x < 0 ? 0 : rato.y / A - .5; desvio.x += (ax - desvio.x) * Math.min(1, dt * 3); desvio.y += (ay - desvio.y) * Math.min(1, dt * 3);
+    malha(dt);
+    for (const n of grelha) { n.x = n.bx + Math.sin(tempo * .5 + n.f) * 7 - desvio.x * 26; n.y = n.by + Math.cos(tempo * .42 + n.f * 1.7) * 7 - desvio.y * 26; }
     for (const f of fios) {
       const d = Math.min(Math.hypot(f.a.x - rato.x, f.a.y - rato.y), Math.hypot(f.b.x - rato.x, f.b.y - rato.y)); f.luz += ((d < 170 ? 1 : 0) - f.luz) * Math.min(1, dt * 6);
-      c.lineWidth = f.g; c.strokeStyle = `rgba(92,196,172,${.17 + f.luz * .5})`; fio(f);
-      f.t = (f.t + f.v * dt) % 1; c.fillStyle = `rgba(150,226,206,${.55 * Math.sin(f.t * Math.PI) + f.luz * .3})`; disco(...pt(f, f.t), 1.7);
+      c.lineWidth = f.g; c.strokeStyle = `rgba(88,96,102,${.26 + f.luz * .5})`; fio(f);
+      f.t = (f.t + f.v * dt) % 1; c.fillStyle = `rgba(40,45,49,${Math.min(1, .7 * Math.sin(f.t * Math.PI) + f.luz * .3)})`; disco(...pt(f, f.t), 2);
     }
-    for (const n of grelha) { const d = Math.hypot(n.x - rato.x, n.y - rato.y); n.luz += ((d < 170 ? 1 - d / 220 : 0) - n.luz) * Math.min(1, dt * 6); c.fillStyle = `rgb(${32 + n.luz * 92 | 0},${104 + n.luz * 112 | 0},${90 + n.luz * 96 | 0})`; disco(n.x, n.y, n.r + n.luz * 2.5); }
+    for (const n of grelha) { const d = Math.hypot(n.x - rato.x, n.y - rato.y); n.luz += ((d < 170 ? 1 - d / 220 : 0) - n.luz) * Math.min(1, dt * 6); const g = 142 - n.luz * 120 | 0, t = n.r + n.luz * 2.5; c.fillStyle = `rgb(${g},${g + 6},${g + 10})`; disco(n.x, n.y, t); if (n.oco) { c.fillStyle = '#fff'; disco(n.x, n.y, t * .52); } }
+    // onda que se propaga na rede sempre que os fundos chegam a um endereço
+    for (const o of ondas) { o.t += dt * .9; c.globalAlpha = Math.max(0, 1 - o.t) * .5; c.strokeStyle = '#2b3034'; c.lineWidth = 1.4; c.beginPath(); c.arc(o.n.x, o.n.y, 6 + o.t * 58, 0, 7); c.stroke(); }
+    c.globalAlpha = 1; ondas = ondas.filter(o => o.t < 1);
 
     const r = rasto, tot = r.cam.length, fim = r.p >= tot, op = fim ? Math.max(0, Math.min(1, (4.2 - r.espera) / .9)) : 1;
-    c.globalAlpha = op; c.strokeStyle = '#ffb733'; c.lineCap = 'round';
+    c.globalAlpha = op; c.strokeStyle = '#121416'; c.lineCap = 'round';
     r.cam.forEach((f, i) => {
       const q = Math.min(1, r.p - i); if (q <= 0) return;
-      c.lineWidth = 9; c.globalAlpha = op * .13; fio(f, q); c.lineWidth = 2.6; c.globalAlpha = op; fio(f, q);
+      c.lineWidth = 11; c.globalAlpha = op * .08; fio(f, q); c.lineWidth = 2.6; c.globalAlpha = op; fio(f, q);
     });
     c.font = '12.5px ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace';
     r.cam.forEach((f, i) => {
-      if (r.p < i) return; const v = Math.min(1, (r.p - i) * 3); c.globalAlpha = op * v; c.fillStyle = '#ffb733'; disco(f.a.x, f.a.y, 5.5);
-      if (f.a.x > 20 && f.a.x < L - 130) { c.fillStyle = 'rgba(255,214,140,.85)'; c.fillText(r.nomes[i], f.a.x + 11, f.a.y - 11); }
+      if (r.p < i) return; const v = Math.min(1, (r.p - i) * 3); c.globalAlpha = op * v; c.fillStyle = '#121416'; disco(f.a.x, f.a.y, 6);
+      if (f.a.x > 20 && f.a.x < L - 130) { c.fillStyle = '#4b5257'; c.fillText(r.nomes[i], f.a.x + 11, f.a.y - 11); }
     });
     c.globalAlpha = op;
-    if (!fim) { const f = r.cam[r.p | 0], [x, y] = pt(f, r.p % 1); c.fillStyle = 'rgba(255,183,51,.25)'; disco(x, y, 12); c.fillStyle = '#fff3d6'; disco(x, y, 4.5); r.p += dt * .85; }
-    else { const b = r.cam[tot - 1].b, x = Math.min(b.x, L - 26), k = Math.min(1, r.espera * 2.5); c.fillStyle = '#05201b'; disco(x, b.y, 13 * k); c.lineWidth = 6; c.beginPath(); c.arc(x, b.y, 13 * k, 0, 7); c.stroke(); r.espera += dt; if (r.espera > 4.2 && !quieto.matches) novoRasto(); }
+    if (!fim) { const f = r.cam[r.p | 0], [x, y] = pt(f, r.p % 1); c.fillStyle = 'rgba(18,20,22,.12)'; disco(x, y, 15 + Math.sin(tempo * 7) * 2); c.fillStyle = '#121416'; disco(x, y, 6.5); c.fillStyle = '#fff'; disco(x, y, 2.6); const n = r.p | 0; r.p += dt * .85; if ((r.p | 0) > n) ondas.push({ n: r.cam[n].b, t: 0 }); }
+    else { const b = r.cam[tot - 1].b, x = Math.min(b.x, L - 26), k = Math.min(1, r.espera * 2.5); c.fillStyle = '#fff'; disco(x, b.y, 13 * k); c.lineWidth = 6; c.beginPath(); c.arc(x, b.y, 13 * k, 0, 7); c.stroke(); r.espera += dt; if (r.espera > 4.2 && !quieto.matches) novoRasto(); }
     c.globalAlpha = 1;
   }
   function ciclo(t) { const dt = Math.min(.05, (t - ant) / 1000 || 0); ant = t; pintar(dt); if (!quieto.matches) requestAnimationFrame(ciclo); }

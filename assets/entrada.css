@@ -1,9 +1,9 @@
-.porta{--f:#05201b;--c:#0a2d26;--t:#eef6f3;--s:#a3bdb5;--l:#28554a;--a:#ffb733;--ac:#231500;color-scheme:dark;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
+.porta{--f:#f3f4f5;--c:#fff;--t:#121416;--s:#575e64;--l:#cfd4d7;--a:#121416;--ac:#fff;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
 .porta canvas{position:fixed;inset:0;width:100%;height:100%}
-.porta header{position:relative;padding:40px 5vw 0}.porta header img{display:block;height:56px;width:auto}
+.porta header{position:relative;padding:40px 5vw 0;pointer-events:none}.porta header img{display:block;height:76px;width:auto}
 .porta main{position:relative;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:6vw;align-items:center;padding:32px 5vw 72px;pointer-events:none}
-.porta h1{margin:0;font-size:clamp(42px,6.6vw,124px);line-height:1.02;font-weight:700;letter-spacing:-.03em;text-wrap:balance}.porta h1 em{font-style:normal;color:var(--a)}
-.porta form{pointer-events:auto;gap:18px;padding:30px;background:var(--c);border:1px solid var(--l);border-radius:8px}
-.porta .form label{font-size:15px}.porta input:not([type=checkbox]){min-height:48px;margin-top:6px;background:var(--f);font-size:16px}.porta .form>button{align-self:stretch;min-height:50px;font-size:16px}.porta button:hover{background:#ffc85f}
-.porta .aviso.erro{background:#4a1d17;color:#ffd9d3}
-@media(max-width:860px){.porta header{padding:24px 20px 0}.porta header img{height:44px}.porta main{grid-template-columns:minmax(0,1fr);align-content:center;gap:32px;padding:24px 20px 40px}.porta form{padding:22px}}
+.porta h1{margin:0;font-size:clamp(42px,6.6vw,124px);line-height:1.02;font-weight:700;letter-spacing:-.03em;text-wrap:balance}.porta h1 em{font-style:normal;color:#7b8288}
+.porta form{pointer-events:auto;gap:18px;padding:30px;background:var(--c);border:1px solid var(--l);border-radius:8px;box-shadow:0 24px 60px -24px rgba(18,20,22,.28)}
+.porta .form label{font-size:15px}.porta input:not([type=checkbox]){min-height:48px;margin-top:6px;border-color:#aab1b6;font-size:16px}.porta .form>button{align-self:stretch;min-height:50px;font-size:16px}.porta button:hover{background:#363b40}
+.porta .aviso.erro{background:#fbe9e7;color:#8f1d17}
+@media(max-width:860px){.porta header{padding:24px 20px 0}.porta header img{height:58px}.porta main{grid-template-columns:minmax(0,1fr);align-content:center;gap:32px;padding:24px 20px 40px}.porta form{padding:22px}}
