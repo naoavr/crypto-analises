@@ -91,18 +91,25 @@ case 'casos':
     }
     $vista = 'casos'; break;
 
+case 'reconhecer': // o assistente pergunta que carteiras são estas; nada fica guardado
+    if (!$post) { http_response_code(405); exit; }
+    session_write_close(); header('Content-Type: application/json'); echo json_encode(reconhecer((array)($_POST['a'] ?? [])), JSON_INVALID_UTF8_SUBSTITUTE); exit;
 case 'novo_caso':
-    $form = []; $erro_form = '';
+    $form = []; $erro_form = ''; $passo = 1;
     if ($post) {
-        $form = $_POST; $form['i'] = array_filter((array)($_POST['i'] ?? []), fn($x) => is_array($x) && array_filter(array_diff_key($x, array_flip(['qualidade', 'tipo', 'redes', 'doc_tipo'])), fn($y) => is_string($y) && trim($y) !== '')); // blocos deixados em branco não contam
+        $form = $_POST; $passo = 2; $form['i'] = array_filter((array)($_POST['i'] ?? []), fn($x) => is_array($x) && array_filter(array_diff_key($x, array_flip(['qualidade', 'tipo', 'redes', 'doc_tipo'])), fn($y) => is_string($y) && trim($y) !== '')); // blocos deixados em branco não contam
         try {
-            if (trim((string)($_POST['titulo'] ?? '')) === '') throw new InvalidArgumentException('Indique o título do processo.');
+            if (trim((string)($_POST['titulo'] ?? '')) === '') { $passo = 1; throw new InvalidArgumentException('Indique o título do processo.'); }
             if (count($form['i']) > 50) throw new InvalidArgumentException('São aceites até 50 intervenientes de cada vez.');
+            // carteiras de titular desconhecido: passam pela mesma validação
+            [, $soltas] = ler_interveniente(['nome' => 'Sem titular', 'carteiras' => $_POST['soltas'] ?? '', 'redes' => $_POST['soltas_redes'] ?? []]);
+            foreach ($soltas as [$sa, $sr]) if ($sr === null) throw new InvalidArgumentException('Carteira '.mb_strimwidth($sa, 0, 20, '…').': esta rede ainda não tem análise. Para a guardar, associe-a a um interveniente.');
             $l = array_map('ler_interveniente', $form['i']); // primeiro valida-se tudo: ou fica completo, ou nada é criado
             $n = criar_caso((string)($_POST['ref'] ?? ''), (string)$_POST['titulo'], (string)($_POST['descricao'] ?? '')); registar('Processo criado', trim((string)$_POST['titulo']), $n);
             foreach ($l as [$d, $c, $av]) { gravar_interveniente($n, 0, $d, $c); foreach ($av as $x) aviso($x, 'erro'); }
+            $falta = 0; foreach ($soltas as [$sa, $sr]) { try { exigir_rede($sr); } catch (InvalidArgumentException $x) { $falta++; aviso("$sa não foi junta ao processo. ".$x->getMessage(), 'erro'); continue; } $ei = criar_endereco($sr ? 'evm' : 'btc', $sr, $sa); refrescar_antigo($ei); if (juntar_ao_caso($n, $ei)) registar('Endereço junto ao processo', REDES[$sr][0].' '.$sa, $n); }
             ir(url('caso', ['caso' => $n] + ($l ? ['aba' => 'intervenientes'] : [])));
-        } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); }
+        } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); if ($passo > 1 && preg_match('/carteira|chave privada|redes? para/i', $erro_form)) $passo = 3; }
     }
     $vista = 'novo_caso'; break;
 case 'interveniente':

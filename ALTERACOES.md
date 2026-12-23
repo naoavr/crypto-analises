@@ -1,5 +1,10 @@
 # Alterações
 
+## 0.9.5
+- Processo novo em quatro passos: processo, intervenientes, carteiras e revisão final.
+- As carteiras são reconhecidas ao serem coladas: rede, listas de ameaças e outros processos seus onde já aparecem.
+- Pode juntar carteiras cujo titular ainda não se conhece.
+
 ## 0.9.4
 - Nova escolha de redes: uma só barra, com a rede reconhecida pelo endereço e, nos endereços 0x, uma lista para escolher uma, várias ou todas. O mesmo seletor é usado na pesquisa do topo, nos processos e nos intervenientes.
 

@@ -15,6 +15,28 @@ function nif_valido(string $n): bool {
     $s = 0; for ($i = 0; $i < 8; $i++) $s += (9 - $i) * (int)$n[$i];
     $r = $s % 11; return (int)$n[8] === ($r < 2 ? 0 : 11 - $r);
 }
+/** Endereço de uma rede que ainda não se analisa? Guarda-se na mesma, exceto se tiver forma de chave secreta. $erro: o que ler_endereco() respondeu. */
+function outra_rede(string $a, string $erro): bool {
+    return (str_contains($erro, 'Tron') || str_contains($erro, 'não reconhecido')) && preg_match('/^(?:[A-Za-z0-9:_.-]{25,64}|[48][1-9A-HJ-NP-Za-km-z]{94}|[48][1-9A-HJ-NP-Za-km-z]{105}|addr1[a-z0-9]{50,110})$/', $a) && !preg_match('/^(?:s[1-9A-HJ-NP-Za-km-z]{28}|S[A-Z2-7]{55}|[0-9a-f]{32,64})$/', $a);
+}
+/** O que é cada endereço, para o assistente do processo novo: rede, etiquetas e outros processos da pessoa onde já aparece. */
+function reconhecer(array $l): array {
+    $r = [];
+    foreach (array_slice(array_values(array_unique(array_filter(array_map(fn($x) => is_string($x) ? trim($x) : '', $l), 'strlen'))), 0, 200) as $t) {
+        $x = ['a' => $t, 'ok' => true, 'msg' => '', 'marcas' => '', 'outros' => []];
+        try {
+            [$f, $a] = ler_endereco($t); $x['k'] = $f === 'btc' ? '0' : '0x'; $x['rede'] = $f === 'btc' ? 'Bitcoin' : 'Rede 0x'; $x['marcas'] = marcas(identificar($f, [$a])[$a] ?? []);
+            if ($f === 'btc' && !rede_ativa(0)) $x['msg'] = 'A rede Bitcoin está desativada: fica guardada, sem análise.';
+            if ($f === 'evm' && (def('evm_chave') === '' || !redes_evm())) $x['msg'] = 'Fica guardada. A análise precisa da chave de API das redes 0x.';
+            $x['outros'] = array_column(linhas('SELECT DISTINCT c.ref FROM casos c JOIN caso_enderecos k ON k.caso_id=c.id JOIN enderecos e ON e.id=k.end_id WHERE c.user_id=? AND e.fam=? AND e.addr=? LIMIT 5', [dono(), $f, $a]), 'ref');
+        } catch (InvalidArgumentException $e) {
+            if (outra_rede($t, $e->getMessage())) { $x['k'] = 'x'; $x['rede'] = rede_carteira(['rede' => null, 'addr' => $t]); $x['msg'] = 'Fica guardada. Esta rede ainda não tem análise.'; }
+            else { $x['ok'] = false; $x['k'] = 'x'; $x['rede'] = ''; $x['msg'] = $e->getMessage(); }
+        }
+        $r[] = $x;
+    }
+    return $r;
+}
 /** Limpa e valida o formulário. Devolve [dados, carteiras, avisos] ou lança InvalidArgumentException. */
 function ler_interveniente(array $p): array {
     foreach (['tipo', 'qualidade', 'doc_tipo', 'nascimento', 'carteiras'] as $k) if (!is_string($p[$k] ?? null)) $p[$k] = '';
@@ -34,7 +56,7 @@ function ler_interveniente(array $p): array {
         try { ler_endereco(trim($l)); $rot = ''; } catch (InvalidArgumentException $x) { if (str_contains($x->getMessage(), 'chave privada ou frase')) throw new InvalidArgumentException("$q: ".$x->getMessage()); }
         try { [$f, $a] = ler_endereco($a); } catch (InvalidArgumentException $x) {
             // redes que ainda não se analisam: guarda-se o endereço, exceto se tiver forma de chave secreta
-            $outra = (str_contains($x->getMessage(), 'Tron') || str_contains($x->getMessage(), 'não reconhecido')) && preg_match('/^(?:[A-Za-z0-9:_.-]{25,64}|[48][1-9A-HJ-NP-Za-km-z]{94}|[48][1-9A-HJ-NP-Za-km-z]{105}|addr1[a-z0-9]{50,110})$/', $a) && !preg_match('/^(?:s[1-9A-HJ-NP-Za-km-z]{28}|S[A-Z2-7]{55}|[0-9a-f]{32,64})$/', $a);
+            $outra = outra_rede($a, $x->getMessage());
             if (!$outra) throw new InvalidArgumentException("$q, carteira ".mb_strimwidth($a, 0, 20, '…').': '.$x->getMessage());
             $f = '';
         }
@@ -88,16 +110,20 @@ function identificacao(array $i): array {
 
 /** Bloco de campos de um interveniente. $n é o índice no formulário. */
 function campos_interveniente(string $n, array $v, bool $tirar): string {
-    $c = fn($k) => e(is_string($v[$k] ?? null) ? $v[$k] : ''); $t = fn($k, $rot, $x = '') => "<label>$rot<input name=\"i[$n][$k]\" value=\"".$c($k)."\" maxlength=\"".(CAMPOS_INTER[$k] ?? 20)."\" autocomplete=\"off\" $x></label>";
+    $c = fn($k) => e(is_string($v[$k] ?? null) ? $v[$k] : ''); $t = fn($k, $rot, $x = '') => "<label>$rot<input $x name=\"i[$n][$k]\" value=\"".$c($k)."\" maxlength=\"".(CAMPOS_INTER[$k] ?? 20)."\" autocomplete=\"off\"></label>";
     $s = fn($k, $rot, $l, $om = '') => "<label>$rot<select name=\"i[$n][$k]\">".implode('', array_map(fn($a, $b) => '<option value="'.$a.'"'.((string)($v[$k] ?? $om) === (string)$a ? ' selected' : '').">$b</option>", array_keys($l), $l)).'</select></label>';
     $rd = seletor_redes("i[$n][redes][]", 'solto', isset($v['redes']) ? array_map('intval', (array)$v['redes']) : null, true);
-    return '<fieldset class="inter-f" data-inter><div class="cab-sec"><h3 data-num>Interveniente</h3>'.($tirar ? '<button type="button" class="leve t2" data-tirar>Retirar</button>' : '').'</div><div class="grelha4">'
-        .$s('qualidade', 'Qualidade no processo', QUALIDADES, 'suspeito').$s('tipo', 'Tipo', ['singular' => 'Pessoa singular', 'coletiva' => 'Pessoa coletiva']).$t('nome', 'Nome completo ou denominação').$t('alcunha', 'Alcunha ou nome de utilizador')
-        .$t('nif', 'NIF ou NIPC').$s('doc_tipo', 'Documento', DOCUMENTOS).$t('doc_num', 'N.º do documento').'<label>Nascimento ou constituição<input type="date" name="i['.$n.'][nascimento]" value="'.$c('nascimento').'"></label>'
-        .$t('nacionalidade', 'Nacionalidade').$t('naturalidade', 'Naturalidade').'<div class="dupla">'.$t('filiacao', 'Filiação ou representantes legais').'</div>'
-        .'<div class="dupla">'.$t('morada', 'Morada').'</div>'.$t('telefone', 'Telefone').$t('email', 'Email', 'inputmode="email"')
-        .'<div class="dupla"><label>'.(empty($v['id']) ? 'Carteiras conhecidas' : 'Acrescentar carteiras').'<textarea name="i['.$n.'][carteiras]" rows="4" class="mono" spellcheck="false" placeholder="Um endereço por linha. Pode juntar uma descrição a seguir:&#10;bc1q… conta indicada na queixa">'.$c('carteiras').'</textarea></label>'
-        .$rd.'</div><div class="dupla"><label>Observações<textarea name="i['.$n.'][nota]" rows="4" maxlength="5000">'.$c('nota').'</textarea></label></div></div></fieldset>';
+    $tem = fn(array $ks) => !$tirar || array_filter($ks, fn($k) => trim((string)(is_string($v[$k] ?? null) ? $v[$k] : '')) !== '');
+    $gr = fn(string $n, bool $ab, string $h) => '<details class="grupo"'.($ab ? ' open' : '').'><summary>'.$n.'</summary><div class="grelha4">'.$h.'</div></details>';
+    return '<fieldset class="inter-f" data-inter>'.($tirar ? '<div class="inter-h"><span class="avatar" data-avatar aria-hidden="true"></span><span class="inter-n"><b data-nome>Interveniente</b><small data-papel></small></span><button type="button" class="leve" data-editar hidden>Editar</button><button type="button" class="leve t2" data-tirar>Retirar</button></div>' : '')
+        .'<div class="inter-c" data-corpo><p class="aviso erro" data-erro role="alert" hidden></p><div class="grelha4">'.$s('qualidade', 'Qualidade', QUALIDADES, 'suspeito').$s('tipo', 'Tipo', ['singular' => 'Pessoa singular', 'coletiva' => 'Pessoa coletiva']).$t('nome', 'Nome ou denominação').$t('alcunha', 'Alcunha').'</div>'
+        .$gr('Identificação', (bool)$tem(['nif', 'doc_num', 'nascimento', 'nacionalidade', 'naturalidade', 'filiacao']), $t('nif', 'NIF ou NIPC', 'inputmode="numeric" data-nif').$s('doc_tipo', 'Documento', DOCUMENTOS).$t('doc_num', 'N.º do documento').'<label>Data de nascimento<input type="date" name="i['.$n.'][nascimento]" value="'.$c('nascimento').'"></label>'.$t('nacionalidade', 'Nacionalidade').$t('naturalidade', 'Naturalidade').'<div class="dupla">'.$t('filiacao', 'Filiação ou representantes legais').'</div>')
+        .$gr('Contactos e observações', (bool)$tem(['morada', 'telefone', 'email', 'nota']), '<div class="dupla">'.$t('morada', 'Morada').'</div>'.$t('telefone', 'Telefone', 'inputmode="tel"').$t('email', 'Email', 'type="email"').'<div class="tudo"><label>Observações<textarea name="i['.$n.'][nota]" rows="3" maxlength="5000">'.$c('nota').'</textarea></label></div>').'</div>'
+        .campos_carteiras("i[$n][carteiras]", empty($v['id']) ? 'Carteiras conhecidas' : 'Acrescentar carteiras', $c('carteiras'), $rd).'</fieldset>';
+}
+/** Campo de carteiras, uma por linha. O assistente transforma-o em linhas com reconhecimento imediato. */
+function campos_carteiras(string $nome, string $rot, string $valor, string $redes): string {
+    return '<div class="cart-g" data-cart><label>'.$rot.'<textarea name="'.$nome.'" rows="4" class="mono" spellcheck="false" placeholder="Um endereço por linha. Pode juntar uma descrição a seguir:&#10;bc1q… conta indicada na queixa">'.$valor.'</textarea></label>'.$redes.'</div>';
 }
 function csv_intervenientes($f, int $caso): void {
     fwrite($f, "\xEF\xBB\xBF"); linha_csv($f, ['Qualidade', 'Tipo', 'Nome', 'Alcunha', 'NIF/NIPC', 'Documento', 'N.º do documento', 'Nascimento/constituição', 'Nacionalidade', 'Naturalidade', 'Filiação/representantes', 'Morada', 'Telefone', 'Email', 'Observações', 'Carteiras']);
