@@ -1,5 +1,8 @@
 # Alterações
 
+## 0.9.7
+- Os botões de guardar e de eliminar ficam no canto superior direito: da página, da secção quando há várias na mesma página, ou da janela. Nas definições e na ficha do interveniente mantêm-se visíveis ao deslizar.
+
 ## 0.9.6
 - Página dos processos: barra de pesquisa por título, número, descrição, interveniente, NIF ou endereço. A lista acompanha o que se escreve.
 - Cada processo ocupa uma só linha, a toda a largura. Saem a atividade recente e os dados de referência, que continuam em "As minhas ações" e em Definições.

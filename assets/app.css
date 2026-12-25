@@ -171,3 +171,9 @@ td.pilha form,td.pilha>button{display:block;margin:0;width:100%}td.pilha form+fo
 /* ---------- processos: pesquisa e uma linha por processo ---------- */
 .proc-p{position:relative;margin-bottom:16px}.proc-p svg{position:absolute;left:16px;top:50%;width:20px;height:20px;margin-top:-10px;fill:none;stroke:var(--s);stroke-width:2;stroke-linecap:round;pointer-events:none}.app .proc-p input{min-width:0;min-height:48px;margin:0;padding-left:48px;font-size:16px}.proc-p button{min-height:48px;padding:0 22px}
 .tab-proc td{height:34px}.tab-proc .um span{color:var(--s)}.tab-proc .um{width:44%;min-width:260px;max-width:0;overflow:hidden;text-overflow:ellipsis}.conta-p{margin:0 0 10px}.vazio-p{margin:0;color:var(--s)}
+/* ---------- guardar e eliminar no canto superior direito ---------- */
+.acoes .antes{order:-1}.form>.cab-sec{margin-bottom:2px}.cab-caso:has(.acoes){align-items:center;margin-bottom:6px}.cab-caso:has(.acoes) h1{margin:0}td.acoes{text-align:right}td.acoes.pilha{text-align:left}.v-ver .duas .cab-sec .leve{margin-block:-4px}.cab-caso .progresso{margin-left:auto}.cab-pag .acoes,.cab-caso .acoes,.cab-sec .acoes{flex:none}.cab-pag h1,.cab-sec h2,dialog h2{min-width:0;overflow-wrap:anywhere}
+.cab-pag.cola{position:sticky;top:0;z-index:4;margin:-14px 0 6px;padding:14px 0;background:var(--f)}
+dialog .cab-sec{align-items:flex-start;margin-bottom:4px}dialog .cab-sec h2{padding-top:6px}dialog .cab-sec button{min-height:40px}
+.painel .topo{align-items:center;margin-bottom:8px}.painel .topo .sub{margin:0}.painel .cab-h3{margin:22px 0 0;padding-top:14px;border-top:1px solid var(--l)}.painel .cab-h3 h3{margin:0;padding:0;border:0}
+@media(max-width:760px){.cab-pag .acoes,.cab-caso .acoes,.cab-sec .acoes{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}.cab-sec{gap:10px}.cab-pag.cola{flex-wrap:wrap;gap:10px}.cab-pag.cola .acoes,.cab-caso .acoes,dialog .cab-sec .acoes{margin-left:auto;justify-content:flex-end}}
