@@ -1,5 +1,9 @@
 # Alterações
 
+## 0.9.6
+- Página dos processos: barra de pesquisa por título, número, descrição, interveniente, NIF ou endereço. A lista acompanha o que se escreve.
+- Cada processo ocupa uma só linha, a toda a largura. Saem a atividade recente e os dados de referência, que continuam em "As minhas ações" e em Definições.
+
 ## 0.9.5
 - Processo novo em quatro passos: processo, intervenientes, carteiras e revisão final.
 - As carteiras são reconhecidas ao serem coladas: rede, listas de ameaças e outros processos seus onde já aparecem.

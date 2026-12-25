@@ -83,7 +83,8 @@ case 'casos':
         criar_rastreio($n, linha('SELECT * FROM enderecos WHERE id=?', [$prim]), 'out', 2, 3, 500);
         registar('Processo de demonstração criado', '', $n); ir(url('caso', ['caso' => $n]));
     }
-    if ($post) {
+    $pesq = $post ? mb_substr(trim((string)($_POST['pesquisa'] ?? '')), 0, 200) : ''; // por POST: nomes e NIF não ficam no endereço nem nos registos do servidor
+    if ($post && !isset($_POST['pesquisa'])) {
         $t = trim((string)($_POST['titulo'] ?? ''));
         if ($t === '') { aviso('Indique o título do processo.', 'erro'); ir('index.php'); }
         $n = criar_caso((string)($_POST['ref'] ?? ''), $t, (string)($_POST['descricao'] ?? ''));

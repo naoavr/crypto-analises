@@ -197,3 +197,18 @@ if (assist) {
   em = longe = Number(assist.dataset.passo) - 1; if (em) longe = 3; assist.classList.add('js'); requestAnimationFrame(() => { mostra(false); if (!em) $('[name=titulo]').focus(); });
 }
 
+/* pesquisa de processos: a lista acompanha o que se escreve */
+const pesq = document.querySelector('[data-pesquisa]');
+if (pesq) {
+  const campo = pesq.elements.pesquisa, id = pesq.dataset.pesquisa; let feito = campo.value.trim(), vez = 0, espera;
+  const busca = async () => {
+    const v = campo.value.trim(); clearTimeout(espera); if (v === feito) return; const n = ++vez; feito = v; history.replaceState({ pesq: v }, '');
+    try {
+      const r = await fetch(pesq.action, { method: 'POST', body: new URLSearchParams(new FormData(pesq)) }); const d = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById(id);
+      if (n !== vez) return; if (!d) { location.reload(); return; } document.getElementById(id).replaceChildren(...d.childNodes);
+    } catch { if (n === vez) feito = null; }
+  };
+  campo.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(busca, 250); });
+  pesq.addEventListener('submit', ev => { ev.preventDefault(); busca(); });
+  if (history.state?.pesq && !feito) { campo.value = history.state.pesq; busca(); } // ao voltar atrás, a pesquisa mantém-se
+}

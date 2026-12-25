@@ -244,3 +244,29 @@ function pacote_prova(array $c): array {
     if (!$z->close()) throw new RuntimeException('Não foi possível gravar o ZIP.');
     return [$tmp, $h];
 }
+
+/** Minúsculas e sem acentos, para a pesquisa aceitar "joao" por "João". */
+function simples(string $t): string {
+    return strtr(mb_strtolower($t), ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n']);
+}
+
+/** Processos do utilizador onde aparecem todas as palavras: id => onde foi encontrado, quando não se vê no título nem no número. */
+function pesquisar_casos(string $b): array {
+    $pal = array_slice(preg_split('/\s+/u', simples($b), -1, PREG_SPLIT_NO_EMPTY), 0, 8); $r = []; $u = dono(); if (!$pal) return $r;
+    $tem = fn(string $t, string $p) => str_contains($t, $p) || (strlen($p) > 5 && ctype_digit($p) && str_contains(str_replace([' ', '.', '-'], '', $t), $p));
+    $pes = $ends = [];
+    foreach (linhas('SELECT i.* FROM intervenientes i JOIN casos c ON c.id=i.caso_id WHERE c.user_id=? ORDER BY i.id', [$u]) as $i) $pes[$i['caso_id']][] = [($i['nome'] ?: $i['alcunha']).' ('.mb_strtolower(QUALIDADES[$i['qualidade']] ?? '').')', simples(implode("\n", [$i['nome'], $i['alcunha'], $i['nif'], $i['doc_num'], $i['telefone'], $i['email']]))];
+    if (array_filter($pal, fn($p) => strlen($p) > 5)) foreach (linhas('SELECT k.caso_id, e.addr FROM caso_enderecos k JOIN enderecos e ON e.id=k.end_id JOIN casos c ON c.id=k.caso_id WHERE c.user_id=? UNION SELECT i.caso_id, w.addr FROM inter_carteiras w JOIN intervenientes i ON i.id=w.inter_id JOIN casos c ON c.id=i.caso_id WHERE c.user_id=?', [$u, $u]) as $e) $ends[$e['caso_id']][] = $e['addr'];
+    foreach (linhas('SELECT id,ref,titulo,descricao FROM casos WHERE user_id=?', [$u]) as $c) {
+        $vis = simples($c['titulo']."\n".$c['ref']); $desc = simples($c['descricao']); $onde = [];
+        foreach ($pal as $p) {
+            if ($tem($vis, $p)) continue;
+            foreach ($pes[$c['id']] ?? [] as [$n, $t]) if ($tem($t, $p)) { $onde[$n] = 1; continue 2; }
+            if (strlen($p) > 5) foreach ($ends[$c['id']] ?? [] as $a) if (str_contains(strtolower($a), $p)) { $onde[curto($a)] = 1; continue 2; }
+            if ($tem($desc, $p)) { $onde['na descrição'] = 1; continue; }
+            continue 2;
+        }
+        $r[(int)$c['id']] = implode(', ', array_keys($onde));
+    }
+    return $r;
+}
