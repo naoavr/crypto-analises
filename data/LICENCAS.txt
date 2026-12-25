@@ -27,3 +27,5 @@ ofac.tsv — lista OFAC SDN (Departamento do Tesouro dos EUA), extraida por http
 inter-*.woff2 — tipo de letra Inter (https://rsms.me/inter/), licenca SIL Open Font License 1.1.
 
 ameacas.tsv.gz — FBI/IC3 (dominio publico), Ransomwhere (CC BY 4.0, https://zenodo.org/records/13999026) e GraphSense TagPacks (MIT). ofac.tsv vem agora diretamente de https://www.treasury.gov/ofac/downloads/
+
+tron.tsv — carteiras de exchanges na Tron, publicadas pelas próprias em 2022; via GraphSense TagPacks (MIT).

@@ -1,5 +1,11 @@
 # Alterações
 
+## 0.10.0
+- Tron: análise de carteiras com USDT e TRX, rastreio, grafo, vigilância, recorrências, transações assinaladas e provas. Não precisa de chave.
+- Mostra o saldo em USDT e avisa quando a Tether congelou a carteira, com a informação lida diretamente do contrato.
+- As sanções da OFAC sobre endereços Tron passam a ser detetadas nas análises. Foram acrescentadas 27 carteiras de exchanges na Tron.
+- As carteiras Tron já guardadas em intervenientes podem agora ser analisadas.
+
 ## 0.9.7
 - Os botões de guardar e de eliminar ficam no canto superior direito: da página, da secção quando há várias na mesma página, ou da janela. Nas definições e na ficha do interveniente mantêm-se visíveis ao deslizar.
 

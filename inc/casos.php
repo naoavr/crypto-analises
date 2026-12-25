@@ -69,7 +69,7 @@ function seguir_no(): bool {
     $fim = fn(string $m, string $d = '') => q('UPDATE rastreio_nos SET motivo=?, detalhe=? WHERE rastreio_id=? AND addr=?', [$m, $d, $n['rastreio_id'], $n['addr']])->rowCount() >= 0;
     if ($n['est'] === 'erro') return $fim('erro', (string)$n['aviso']);
     if ($n['salto'] >= $n['saltos']) return $fim('limite');
-    if ($n['salto'] > 0 && !$n['completo'] && ($n['fam'] === 'evm' || $n['tx_total'] > 2000)) return $fim('movimentado', n_int($n['tx_total'] ?? $n['tx_lidas']).($n['tx_total'] === null ? '+' : '').' transações');
+    if ($n['salto'] > 0 && !$n['completo'] && ($n['fam'] !== 'btc' || $n['tx_total'] > 2000)) return $fim('movimentado', n_int($n['tx_total'] ?? $n['tx_lidas']).($n['tx_total'] === null ? '+' : '').' transações');
 
     // só conta o que saiu depois de os fundos entrarem (ou, para trás, o que entrou antes de saírem)
     $tempo = $n['desde'] ? ($n['sentido'] === 'out' ? ' AND quando>=?' : ' AND quando<=?') : '';
@@ -139,12 +139,8 @@ function grafo(int $caso, float $min = 0, int $top = 5, string $de = '', string 
             if (!isset($no[$ele])) $pares[$ele][$eu] = ($pares[$ele][$eu] ?? 0) + (float)$m['u'];
         }
     }
-    $ident = [];
-    foreach (['btc', 'evm'] as $fam) {
-        $l = []; foreach (array_merge(array_keys($pares), array_keys($no)) as $k) { [$r, $a] = explode('|', $k, 2); if (($r === '0') === ($fam === 'btc')) $l[] = $a; }
-        $ident[$fam] = identificar($fam, $l);
-    }
-    $id_de = function (string $k) use ($ident) { [$r, $a] = explode('|', $k, 2); return $ident[$r === '0' ? 'btc' : 'evm'][$a] ?? []; };
+    $ident = identificar_linhas(array_map(fn($k) => array_combine(['rede', 'addr'], explode('|', $k, 2)), array_merge(array_keys($pares), array_keys($no))), 'addr');
+    $id_de = function (string $k) use ($ident) { [$r, $a] = explode('|', $k, 2); return $ident[fam_de($r)][$a] ?? []; };
     $maiores = [];
     foreach ($pares as $ele => $por) foreach ($por as $eu => $u) $maiores[$eu][$ele] = $u;
     $entra = [];

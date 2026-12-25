@@ -1,15 +1,15 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-escuro.svg"><img src="assets/logo-horizontal.svg" alt="nao crypto análises" height="72"></picture>
 
-Análise de endereços Bitcoin e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstring, zlib) com SQLite 3.32 ou superior.
+Análise de endereços Bitcoin, Tron (USDT) e de redes EVM. PHP 8.1+ (pdo_sqlite, curl, mbstring, zlib) com SQLite 3.32 ou superior.
 
 ## Instalar
 1. Descarregar `nao-crypto-analises-X.Y.Z.zip` da [release mais recente](https://github.com/naoavr/crypto-analises/releases/latest), extrair para a raiz do site e abrir o domínio no browser. Faça-o de seguida: até instalar, qualquer visitante vê o instalador.
 2. O instalador verifica o servidor e propõe uma pasta para a base de dados fora do site. Se o alojamento não o permitir, usa `dados/`, com permissões 0700 e nome de ficheiro aleatório.
-3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições, Ligações.
+3. Para redes EVM, criar uma chave gratuita em https://dev.blockscout.com e colá-la em Definições, Ligações. A Tron funciona sem chave; uma chave gratuita da https://www.trongrid.io permite mais pedidos.
 4. Opcional, recomendado: cron de minuto a minuto, sempre com o utilizador do site (nunca root, para não ficarem ficheiros da base de dados com o dono errado): `php /caminho/do/site/cron.php`
    Sem cron, a recolha só avança com a página da análise aberta.
 
-O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, api.blockchain.info, raw.githubusercontent.com.
+O servidor precisa de saída HTTPS para: blockstream.info, mempool.space, api.trongrid.io, api.blockscout.com (ou api.etherscan.io), coins.llama.fi, api.blockchain.info, raw.githubusercontent.com.
 
 ## Utilizadores
 Em Utilizadores (só administradores), crie uma conta por pessoa. É gerada uma palavra-passe provisória, mostrada uma única vez, que a pessoa tem de mudar ao entrar. Cada pessoa só vê os seus processos, endereços, notas, etiquetas e vigilância. Os dados públicos da blockchain são partilhados internamente, para não serem recolhidos duas vezes.
@@ -39,6 +39,12 @@ A base de dados tem de estar num disco local, não numa partilha de rede (NFS/SM
 - "Mesma entidade" e "possível troco" são indícios, não prova.
 - Só se verificam ligações diretas (um salto). Horas em UTC. Valores em USD ao preço diário.
 - Transações Bitcoin por confirmar e NFT não são recolhidos.
+
+## Tron
+- São lidas as transferências de TRX e de tokens TRC-20, o saldo de USDT e a lista negra da Tether, estes dois diretamente do contrato. "USDT congelado" refere-se ao momento da última recolha.
+- Só USDT, USDC, TUSD, USDDOLD e WTRX têm valor em USD e entram no grafo e no rastreio. Os restantes tokens aparecem como não verificados.
+- Os tokens TRC-10 e os empréstimos de energia não são recolhidos.
+- As etiquetas de exchanges na Tron são poucas, publicadas pelas próprias em 2022. Um endereço com muito movimento pode ser de uma exchange sem estar identificado.
 
 ## Investigar um processo
 1. Em Processos, crie o processo e junte os endereços conhecidos, com o papel de cada um.

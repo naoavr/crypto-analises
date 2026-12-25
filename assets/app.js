@@ -63,15 +63,15 @@ if (caixa) (async () => {
   setInterval(async () => { try { const r = await fetch('index.php?p=novos'); if (r.ok && !r.redirected) mostra((await r.json()).n); } catch {} }, 60000);
 })();
 
-/* a rede acerta-se pelo endereço: bc1, 1 e 3 são Bitcoin; 0x são as restantes */
-const eBtc = v => /^(bitcoin:)?(bc1|[13][1-9A-HJ-NP-Za-km-z])/i.test(v), e0x = v => /^(ethereum:)?0x/i.test(v);
+/* a rede acerta-se pelo endereço: bc1, 1 e 3 são Bitcoin; T é Tron; 0x são as restantes */
+const eBtc = v => /^(bitcoin:)?(bc1|[13][1-9A-HJ-NP-Za-km-z])/i.test(v), e0x = v => /^(ethereum:)?0x/i.test(v), eTron = v => /^(tron:)?T[1-9A-HJ-NP-Za-km-z]/.test(v), TRON = '195';
 for (const f of document.querySelectorAll('[data-rede-auto]')) { // listas simples: uma só rede
   const c = f.elements.endereco, s = f.querySelector('select[aria-label=Rede]'); let evm = null; if (!s) continue;
   const acerta = () => {
-    const v = c.value.trim(), btc = eBtc(v), ox = e0x(v);
-    for (const o of s.options) o.disabled = o.value === '0' ? ox : btc;
-    if (btc && s.value !== '0') { evm = s.value; s.value = '0'; }
-    if (ox && (s.value === '0' || !s.value)) s.value = evm || [...s.options].find(o => o.value !== '0')?.value || '';
+    const v = c.value.trim(), ox = e0x(v), so = eBtc(v) ? '0' : eTron(v) ? TRON : null, umaSo = x => x === '0' || x === TRON;
+    for (const o of s.options) o.disabled = so !== null ? o.value !== so : ox && umaSo(o.value);
+    if (so !== null && s.value !== so) { if (s.value && !umaSo(s.value)) evm = s.value; s.value = so; }
+    if (ox && (umaSo(s.value) || !s.value)) s.value = evm || [...s.options].find(o => !umaSo(o.value))?.value || '';
   };
   c.addEventListener('input', acerta); acerta();
 }
@@ -81,10 +81,10 @@ function redes(d) {
   const marca = (t, k) => { const s = document.createElement('span'); s.className = 'rb rb-' + k; s.textContent = t; return s; };
   let era = '';
   const ver = () => {
-    const v = c ? c.value.trim() : '', modo = livre || e0x(v) ? 'evm' : eBtc(v) ? 'btc' : '', on = uteis.filter(x => x.checked), tudo = on.length === uteis.length;
+    const v = c ? c.value.trim() : '', modo = livre || e0x(v) ? 'evm' : eBtc(v) ? 'btc' : eTron(v) ? 'tron' : '', on = uteis.filter(x => x.checked), tudo = on.length === uteis.length;
     d.dataset.modo = modo; d.querySelector('summary').ariaDisabled = modo === 'evm' ? null : 'true';
     if (modo === 'evm') { marcas.replaceChildren(...on.slice(0, 3).map(x => x.nextElementSibling.cloneNode(true))); resumo.textContent = !on.length ? 'Escolher' : on.length === 1 ? on[0].closest('label').children[2].textContent : tudo ? `Todas (${on.length})` : on.length + ' redes'; if (!on.length) marcas.replaceChildren(marca('?', 'x')); }
-    else { marcas.replaceChildren(modo ? marca('BTC', 0) : marca('?', 'x')); resumo.textContent = !modo ? 'Automática' : 'semBtc' in d.dataset ? 'Bitcoin desativada' : 'Bitcoin'; d.open = false; }
+    else { marcas.replaceChildren(modo === 'btc' ? marca('BTC', 0) : modo ? marca('TRX', TRON) : marca('?', 'x')); resumo.textContent = !modo ? 'Automática' : modo === 'tron' ? ('semTron' in d.dataset ? 'Tron desativada' : 'Tron') : 'semBtc' in d.dataset ? 'Bitcoin desativada' : 'Bitcoin'; d.open = false; }
     todas.hidden = uteis.length < 2; todas.textContent = tudo ? 'Só ' + uteis[0]?.closest('label').children[2].textContent : 'Escolher todas';
     if (modo === 'evm' && era !== 'evm' && 'abreRedes' in f.dataset && innerWidth > 700 && document.activeElement === c) d.open = true;
     era = modo;
@@ -116,7 +116,7 @@ function carteiras(g) {
   const campo = g.querySelector('textarea'), sel = g.querySelector('[data-redes]'), linhas = cria('div', 'cart-l'), mais = cria('button', 'leve', 'Acrescentar carteira'); mais.type = 'button';
   const guarda = () => { const v = [...linhas.children].map(l => (l.end.value.trim() + ' ' + l.desc.value.trim()).trim()).filter(Boolean); campo.value = v.join('\n'); if (sel) sel.hidden = ![...linhas.children].some(l => e0x(l.end.value.trim())); };
   const mostra = (l, x) => {
-    l.info = x; const m = l.querySelector('.rb'), s = l.querySelector('.cart-s'); m.className = 'rb rb-' + (x?.k === '0' ? 0 : x?.k === '0x' ? 1 : 'x'); m.textContent = !x ? '?' : x.k === '0' ? 'BTC' : x.k === '0x' ? '0x' : !x.ok ? '!' : x.rede === 'Tron' ? 'TRX' : '✓';
+    l.info = x; const m = l.querySelector('.rb'), s = l.querySelector('.cart-s'); m.className = 'rb rb-' + (x?.k === '0' ? 0 : x?.k === 'T' ? TRON : x?.k === '0x' ? 1 : 'x'); m.textContent = !x ? '?' : x.k === '0' ? 'BTC' : x.k === 'T' ? 'TRX' : x.k === '0x' ? '0x' : !x.ok ? '!' : '✓';
     l.classList.toggle('mal', !!x && !x.ok); s.replaceChildren(); if (!x) return;
     if (x.rede) s.append(cria('b', '', x.rede), ' '); if (x.marcas) { const t = cria('span'); t.innerHTML = x.marcas; s.append(t); } // já vem escapado do servidor
     if (x.outros?.length) s.append(cria('span', 'marca-e g1', 'Também em: ' + x.outros.join(', ')), ' '); if (x.msg) s.append(cria('span', '', x.msg));

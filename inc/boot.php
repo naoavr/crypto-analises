@@ -1,6 +1,6 @@
 <?php
 defined('IDDCHAIN') or exit;
-const VERSAO = '0.9.7';
+const VERSAO = '0.10.0';
 const REPOSITORIO = 'naoavr/crypto-analises';
 date_default_timezone_set('UTC');
 mb_internal_encoding('UTF-8');
@@ -9,6 +9,7 @@ require __DIR__.'/util.php';
 require __DIR__.'/endereco.php';
 require __DIR__.'/http.php';
 require __DIR__.'/recolha.php';
+require __DIR__.'/tron.php';
 require __DIR__.'/sinais.php';
 require __DIR__.'/casos.php';
 require __DIR__.'/atualizar.php';

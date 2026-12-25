@@ -9,14 +9,25 @@ function identificar(string $fam, array $ends): array {
         foreach (linhas("SELECT * FROM etiquetas WHERE fam=? AND addr IN ($i) AND propria IN (0,".dono().") ORDER BY propria DESC", [$fam, ...$l]) as $x) $r[$x['addr']]['etq'][] = $x;
         foreach (linhas("SELECT * FROM sancoes WHERE addr IN ($i)", $l) as $x) { $r[$x['addr']]['sancao'] = $x['ativos']; $r[$x['addr']]['sancao_nome'] = $x['nome']; if (isset($r[$x['addr']]['etq'])) $r[$x['addr']]['etq'] = array_values(array_filter($r[$x['addr']]['etq'], fn($e) => $e['cat'] !== 'sancao_hist')); }
     }
+    if ($fam === 'tron' && $ends) foreach (array_chunk($ends, 500) as $l) // congelados: só os que a própria pessoa analisou
+        foreach (linhas('SELECT addr FROM enderecos WHERE rede='.TRON.' AND congelado=1 AND id IN '.meus_ends().' AND addr IN ('.implode(',', array_fill(0, count($l), '?')).')', $l) as $x)
+            $r[$x['addr']]['etq'][] = ['nome' => 'USDT congelado', 'grupo' => null, 'cat' => 'bloqueado', 'propria' => 0, 'fonte' => 'contrato do USDT'];
     return $r;
+}
+/** O mesmo para linhas de várias redes: [família => [addr => …]]. $campos: onde estão os endereços em cada linha. */
+function identificar_linhas(array $l, string ...$campos): array {
+    $por = ['btc' => [], 'evm' => [], 'tron' => []];
+    foreach ($l as $x) if (isset($x['rede']) || isset($x['fam'])) foreach ($campos as $c) $por[isset($x['rede']) ? fam_de($x['rede']) : $x['fam']][] = $x[$c];
+    foreach ($por as $f => $v) $por[$f] = identificar($f, $v);
+    return $por;
 }
 
 /** Factos observados, sem pontuação de risco. Cada um: [gravidade, título, explicação, filtro de categoria ou null]. */
 function sinais(array $a): array {
     $s = []; $id = $a['id']; $eu = identificar($a['fam'], [$a['addr']])[$a['addr']] ?? [];
     if (isset($eu['sancao'])) $s[] = [2, 'Endereço sancionado'.($eu['sancao_nome'] !== '' ? ': '.$eu['sancao_nome'] : ''), 'Consta da lista OFAC de '.def('ofac_data').'.', null];
-    foreach ($eu['etq'] ?? [] as $x) $s[] = [CATEGORIAS[$x['cat']][1] ?? 0, 'Identificado como: '.$x['nome'],
+    if (!empty($a['congelado'])) $s[] = [2, 'USDT congelado pela Tether', 'O contrato do USDT tem este endereço na lista negra (consultado em '.data($a['atualizado'] ?? null).' UTC). O titular não consegue mover o USDT que aqui está.', null];
+    foreach ($eu['etq'] ?? [] as $x) if ($x['fonte'] !== 'contrato do USDT') $s[] = [CATEGORIAS[$x['cat']][1] ?? 0, 'Identificado como: '.$x['nome'],
         (CATEGORIAS[$x['cat']][0] ?? $x['cat']).($x['propria'] ? ' · etiqueta própria' : ' · etiqueta pública, a confirmar na fonte'), null];
 
     $c = linha("SELECT COUNT(DISTINCT m.outro) n, COUNT(DISTINCT m.txid) t, SUM(m.usd) u, GROUP_CONCAT(DISTINCT REPLACE(s.nome,',','')) q FROM movimentos m JOIN sancoes s ON s.addr=m.outro WHERE m.end_id=? AND m.pos=1 AND m.falhou=0 AND m.dir<>'self'", [$id]);

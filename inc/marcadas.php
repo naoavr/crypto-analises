@@ -5,7 +5,7 @@ defined('IDDCHAIN') or exit;
 
 const MOTIVOS_TX = ['relevante' => 'Relevante', 'vitima' => 'Pagamento da vítima', 'suspeito' => 'Pagamento suspeito', 'divisao' => 'Divisão de fundos', 'mistura' => 'Passagem por mixer', 'saida' => 'Saída para exchange', 'chave' => 'Transação-chave', 'afastada' => 'Analisada e afastada'];
 
-/** Resumo de uma transação: procura nas análises, depois nos alertas e, na Bitcoin, na própria rede. Null se não for encontrada. */
+/** Resumo de uma transação: procura nas análises, depois nos alertas e, na Bitcoin e na Tron, na própria rede. Null se não for encontrada. */
 function dados_tx(string $txid, ?int $rede = null, int $end = 0, bool $fora = true): ?array {
     foreach ($end ? [$end, 0] : [0] as $so) {
         $l = linhas("SELECT e.rede, e.addr, m.end_id, m.dir, m.ativo, m.contrato, MAX(m.preco_id) pid, somadec(m.qtd) qtd, SUM(m.usd) usd, MIN(m.quando) quando, COUNT(DISTINCT m.outro) n FROM movimentos m JOIN enderecos e ON e.id=m.end_id
@@ -18,9 +18,8 @@ function dados_tx(string $txid, ?int $rede = null, int $end = 0, bool $fora = tr
     $a = linha('SELECT a.*, e.rede, e.addr, v.end_id FROM alertas a JOIN vigias v ON v.id=a.vigia_id JOIN enderecos e ON e.id=v.end_id WHERE v.user_id='.dono().' AND a.txid=?'.($rede !== null ? ' AND e.rede='.$rede : '').' ORDER BY v.end_id='.$end.' DESC, a.usd DESC LIMIT 1', [$txid]);
     if ($a) { $o = explode(' ', $a['outros']); return ['outro' => $o[0], 'n' => count($o), 'conf' => $a['estado'] === 'confirmada' ? 1 : 0] + $a; }
     if (!$fora || !preg_match('/^[0-9a-f]{64}$/', $txid)) return null;
-    if (!rede_ativa(0)) return null;
-    $t = null; foreach (preg_split('/[\s,]+/', trim(def('esplora', 'https://blockstream.info/api, https://mempool.space/api'))) as $f) try { $t = obter_json(rtrim($f, '/').'/tx/'.$txid); break; } catch (RuntimeException) {}
-    if (!isset($t['vin'], $t['vout'])) return null;
+    $t = null; if (rede_ativa(0) && !$rede) foreach (preg_split('/[\s,]+/', trim(def('esplora', 'https://blockstream.info/api, https://mempool.space/api'))) as $f) try { $t = obter_json(rtrim($f, '/').'/tx/'.$txid); break; } catch (RuntimeException) {}
+    if (!isset($t['vin'], $t['vout'])) return rede_ativa(TRON) && ($rede === null || $rede === TRON) ? tx_tron($txid) : null;
     $de = []; foreach ($t['vin'] as $i) if ($x = $i['prevout']['scriptpubkey_address'] ?? '') $de[$x] = ($de[$x] ?? 0) + $i['prevout']['value'];
     $para = []; foreach ($t['vout'] as $o) if (($x = $o['scriptpubkey_address'] ?? '') && !isset($de[$x])) $para[$x] = ($para[$x] ?? 0) + $o['value'];
     if (!$de || !$para) return null;
@@ -60,11 +59,10 @@ function marcador(array $onde, int $rede, string $txid, int $end = 0): string {
 }
 
 function tabela_assinaladas(array $l, int $caso, bool $papel = false): string {
-    $por = ['btc' => [], 'evm' => []]; foreach ($l as $x) array_push($por[$x['rede'] ? 'evm' : 'btc'], $x['addr'], $x['outro']);
-    $i = ['btc' => identificar('btc', $por['btc']), 'evm' => identificar('evm', $por['evm'])];
+    $i = identificar_linhas($l, 'addr', 'outro');
     $h = '<div class="tab"><table class="assinaladas"><thead><tr><th>Data (UTC)<th>De<th>Para<th class="n">Valor<th>Motivo e nota<th>Transação'.($papel ? '' : '<th>').'</thead><tbody>';
     foreach ($l as $x) {
-        $f = $x['rede'] ? 'evm' : 'btc'; $id = $x['rede'] ? null : 0;
+        $f = fam_de($x['rede']); $id = $x['rede'] ? null : 0;
         $lado = function (string $a, int $mais) use ($i, $f, $papel) { return '<span class="mono'.($papel ? ' quebra' : '').'" title="'.e($a).'">'.e($papel ? $a : curto($a)).'</span>'.($mais > 0 ? ' e mais '.$mais : '').(($m = marcas($i[$f][$a] ?? [])) !== '' ? '<small>'.$m.'</small>' : ''); };
         $eu = $lado($x['addr'], 0); $ele = $lado($x['outro'], $x['n'] - 1);
         $h .= '<tr'.($x['motivo'] === 'afastada' ? ' class="falhou"' : '').'><td>'.data($x['quando']).($x['conf'] ? '' : '<small>por confirmar</small>').'<td>'.($x['dir'] === 'in' ? $ele : $eu).'<td>'.($x['dir'] === 'in' ? $eu : $ele).'<td class="n">'.n_qtd($x['qtd']).' '.e($x['ativo']).'<small>'.n_usd($x['usd']).'</small><td class="quebra nota-tx"><b>'.e(MOTIVOS_TX[$x['motivo']]).'</b>'.($x['nota'] !== '' ? '<small>'.nl2br(e($x['nota'])).'</small>' : '').'<small class="t3">'.e($x['quem']).', '.data($x['criado']).'</small>'

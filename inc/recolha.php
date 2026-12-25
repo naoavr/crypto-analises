@@ -26,7 +26,7 @@ function passo_endereco(array $a): void {
     if (!rede_ativa((int)$a['rede'])) { falhar($a, 'Rede desativada pelo administrador.'); return; }
     $p = json_decode($a['passo'] ?? '', true) ?: ['fase' => 'resumo'];
     try {
-        $p = $a['fam'] === 'btc' ? passo_btc($a, $p) : passo_evm($a, $p);
+        $p = match ($a['fam']) { 'btc' => passo_btc($a, $p), 'tron' => passo_tron($a, $p), default => passo_evm($a, $p) };
         unset($p['falhas']);
         if ($p['fase'] === 'fim') {
             fechar($a, $p);

@@ -64,10 +64,11 @@ function esquema(PDO $p): void {
     CREATE TABLE IF NOT EXISTS entradas_falhadas (ip TEXT NOT NULL, quando TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS i_falhas ON entradas_falhadas(ip,quando);
     CREATE TABLE IF NOT EXISTS definicoes (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
-    CREATE TABLE IF NOT EXISTS enderecos (id INTEGER PRIMARY KEY AUTOINCREMENT, fam TEXT NOT NULL CHECK(fam IN ('btc','evm')), rede INTEGER NOT NULL, addr TEXT NOT NULL,
+    CREATE TABLE IF NOT EXISTS enderecos (id INTEGER PRIMARY KEY AUTOINCREMENT, fam TEXT NOT NULL CHECK(fam IN ('btc','evm','tron')), rede INTEGER NOT NULL, addr TEXT NOT NULL,
         nota TEXT, estado TEXT NOT NULL DEFAULT 'pendente' CHECK(estado IN ('pendente','a_recolher','pronto','erro')), aviso TEXT,
         tentar_em TEXT NOT NULL, passo TEXT, limite INTEGER NOT NULL, saldo TEXT, tx_total INTEGER, tx_lidas INTEGER NOT NULL DEFAULT 0,
-        primeira TEXT, ultima TEXT, completo INTEGER NOT NULL DEFAULT 0, atualizado TEXT, criado TEXT NOT NULL, UNIQUE(rede,addr));
+        primeira TEXT, ultima TEXT, completo INTEGER NOT NULL DEFAULT 0, atualizado TEXT, criado TEXT NOT NULL, usdt TEXT, congelado INTEGER, UNIQUE(rede,addr));
+    -- usdt e congelado: só na Tron, lidos do contrato da Tether
     CREATE INDEX IF NOT EXISTS i_fila ON enderecos(estado,tentar_em);
     CREATE TABLE IF NOT EXISTS movimentos (id INTEGER PRIMARY KEY, end_id INTEGER NOT NULL REFERENCES enderecos(id) ON DELETE CASCADE, uid TEXT NOT NULL,
         txid TEXT NOT NULL, bloco INTEGER, quando TEXT NOT NULL, dir TEXT NOT NULL CHECK(dir IN ('in','out','self')), outro TEXT NOT NULL DEFAULT '',
@@ -129,9 +130,9 @@ function esquema(PDO $p): void {
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '8') return;
+    if (def('esquema') === '9') return;
     $tr = fopen(BASE_DADOS.'.esquema', 'c'); flock($tr, LOCK_EX); def(''); // dois pedidos ao mesmo tempo: o segundo espera e já encontra tudo feito
-    try { if (def('esquema') !== '8') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
+    try { if (def('esquema') !== '9') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
 }
 function colunas(string $t): array { return array_column(linhas("PRAGMA table_info($t)"), 'name'); }
 function migrar(int $de): void {
@@ -144,6 +145,21 @@ function migrar(int $de): void {
                 falhas INTEGER NOT NULL DEFAULT 0, aviso TEXT, quem TEXT NOT NULL, UNIQUE(user_id,end_id))");
             bd()->exec("INSERT INTO vigias_n SELECT id,$eu,end_id,nome,ativa,sentido,min_usd,intervalo,marca,desde,ultima,proxima,falhas,aviso,quem FROM vigias");
             bd()->exec('DROP TABLE vigias'); bd()->exec('ALTER TABLE vigias_n RENAME TO vigias');
+        }); } finally { bd()->exec('PRAGMA foreign_keys=ON'); }
+    }
+    $sql = (string)valor("SELECT sql FROM sqlite_master WHERE type='table' AND name='enderecos'");
+    if ($sql !== '' && !str_contains($sql, "'tron'")) { // a lista de famílias está fixa na tabela: refaz-se com a Tron, mantendo os números
+        bd()->exec('PRAGMA foreign_keys=OFF');
+        try { transacao(function () {
+            $c = 'id,fam,rede,addr,nota,estado,aviso,tentar_em,passo,limite,saldo,tx_total,tx_lidas,primeira,ultima,completo,atualizado,criado'; $seq = (int)valor("SELECT seq FROM sqlite_sequence WHERE name='enderecos'");
+            bd()->exec("CREATE TABLE enderecos_n (id INTEGER PRIMARY KEY AUTOINCREMENT, fam TEXT NOT NULL CHECK(fam IN ('btc','evm','tron')), rede INTEGER NOT NULL, addr TEXT NOT NULL,
+                nota TEXT, estado TEXT NOT NULL DEFAULT 'pendente' CHECK(estado IN ('pendente','a_recolher','pronto','erro')), aviso TEXT,
+                tentar_em TEXT NOT NULL, passo TEXT, limite INTEGER NOT NULL, saldo TEXT, tx_total INTEGER, tx_lidas INTEGER NOT NULL DEFAULT 0,
+                primeira TEXT, ultima TEXT, completo INTEGER NOT NULL DEFAULT 0, atualizado TEXT, criado TEXT NOT NULL, usdt TEXT, congelado INTEGER, UNIQUE(rede,addr))");
+            bd()->exec("INSERT INTO enderecos_n ($c) SELECT $c FROM enderecos");
+            bd()->exec('DROP TABLE enderecos'); bd()->exec('ALTER TABLE enderecos_n RENAME TO enderecos');
+            q("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name='enderecos'", [$seq]);
+            if (linhas('PRAGMA foreign_key_check')) throw new RuntimeException('A migração deixaria ligações partidas; nada foi alterado.');
         }); } finally { bd()->exec('PRAGMA foreign_keys=ON'); }
     }
     esquema(bd());
@@ -169,5 +185,8 @@ function migrar(int $de): void {
         if (def('av_url') !== '') q('REPLACE INTO definicoes (k,v) VALUES (?,?)', ['url_site', preg_replace('~/(?:index\.php)?(?:\?.*)?$~', '', def('av_url'))]);
         q("DELETE FROM definicoes WHERE k IN ('av_email','av_tg_chat','av_discreto','av_url','av_tentar','av_erro_email','av_erro_tg')");
     });
-    def_gravar('esquema', '8');
+    importar_tron();
+    if ($de < 9) foreach (linhas("SELECT id,addr FROM inter_carteiras WHERE rede IS NULL AND addr GLOB 'T*'") as $x) // guardadas quando a Tron ainda não se analisava
+        if (preg_match('/^T[1-9A-HJ-NP-Za-km-z]{33}$/', $x['addr']) && base58_valido($x['addr'], [0x41])) q('UPDATE inter_carteiras SET rede=? WHERE id=?', [TRON, $x['id']]);
+    def_gravar('esquema', '9');
 }

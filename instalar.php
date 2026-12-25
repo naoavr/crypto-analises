@@ -8,7 +8,7 @@ header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
 // ligação às fontes, pedida pela própria página para não atrasar a abertura; só endereços fixos
 if (($_GET['p'] ?? '') === 'ligacoes') {
     $m = curl_multi_init(); $h = [];
-    foreach (['Bitcoin' => 'https://blockstream.info/api/blocks/tip/height', 'Redes EVM' => 'https://api.blockscout.com/', 'Preços' => 'https://coins.llama.fi/prices/current/coingecko:bitcoin', 'Atualizações' => 'https://api.github.com/'] as $n => $u) {
+    foreach (['Bitcoin' => 'https://blockstream.info/api/blocks/tip/height', 'Tron' => 'https://api.trongrid.io/wallet/getnowblock', 'Redes EVM' => 'https://api.blockscout.com/', 'Preços' => 'https://coins.llama.fi/prices/current/coingecko:bitcoin', 'Atualizações' => 'https://api.github.com/'] as $n => $u) {
         $h[$n] = curl_init($u); curl_setopt_array($h[$n], [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 8, CURLOPT_USERAGENT => 'NAO-Crypto-Analises/'.VERSAO]); curl_multi_add_handle($m, $h[$n]);
     }
     do { curl_multi_exec($m, $ativo); if ($ativo) curl_multi_select($m, .5); } while ($ativo);

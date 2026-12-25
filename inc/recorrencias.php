@@ -42,9 +42,9 @@ function linha_tempo(array $marcas, int $ini, int $fim): string {
 }
 
 function tabela_recorrencias(array $l, array $a_por_id, bool $caso, int $lim = 200, bool $papel = false): string {
-    $ini = PHP_INT_MAX; $fim = 0; $por = ['btc' => [], 'evm' => []];
+    $ini = PHP_INT_MAX; $fim = 0; $por = ['btc' => [], 'evm' => [], 'tron' => []];
     foreach ($l as $x) { $ini = min($ini, $x['marcas'][0]); $fim = max($fim, end($x['marcas'])); $por[$a_por_id[$x['end_id']]['fam']][] = $x['outro']; }
-    $id = ['btc' => identificar('btc', $por['btc']), 'evm' => identificar('evm', $por['evm'])];
+    $id = []; foreach ($por as $f => $v) $id[$f] = identificar($f, $v);
     $h = '<div class="tab"><table><thead><tr>'.($caso ? '<th>Endereço do processo' : '').'<th>Sentido<th>Contraparte<th>Identificação<th>Ritmo'.($papel ? '' : '<th>No tempo').'<th class="n">Trans.<th class="n">Valor habitual<th class="n">Total (USD)<th>Período</thead><tbody>';
     foreach (array_slice($l, 0, $lim) as $x) {
         $e = $a_por_id[$x['end_id']];

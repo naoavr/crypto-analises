@@ -108,10 +108,10 @@ function nome_plataforma(): string { return def('nome') ?: 'nao crypto análises
 function redes_off(): array { return array_map('intval', array_filter(explode(',', def('redes_off')), 'strlen')); }
 function rede_ativa(int $r): bool { return isset(REDES[$r]) && !in_array($r, redes_off(), true); }
 /** Redes 0x em uso, na ordem de sempre. */
-function redes_evm(): array { return array_filter(REDES, fn($k) => $k && rede_ativa($k), ARRAY_FILTER_USE_KEY); }
+function redes_evm(): array { return array_filter(REDES, fn($k) => fam_de($k) === 'evm' && rede_ativa($k), ARRAY_FILTER_USE_KEY); }
 function exigir_rede(int $r): void {
     if (!rede_ativa($r)) throw new InvalidArgumentException('A rede '.(REDES[$r][0] ?? '').' está desativada nesta plataforma.');
-    if ($r && def('evm_chave') === '') throw new InvalidArgumentException('Para redes 0x falta a chave da API. '.(e_admin() ? 'Preencha-a em Definições, Ligações.' : 'Peça ao administrador que a configure.'));
+    if (fam_de($r) === 'evm' && def('evm_chave') === '') throw new InvalidArgumentException('Para redes 0x falta a chave da API. '.(e_admin() ? 'Preencha-a em Definições, Ligações.' : 'Peça ao administrador que a configure.'));
 }
 
 /** Guarda uma secção das definições. Só chega aqui um administrador. */
@@ -132,7 +132,7 @@ function gravar_definicoes(string $sec, array $p, string $aqui): void {
             $us = preg_split('/[\s,]+/', $t('esplora', 600), -1, PREG_SPLIT_NO_EMPTY); foreach ($us as $x) $url($x, 'API Bitcoin'); $px = $url($t('precos_url'), 'API de preços');
             def_gravar('esplora', implode(', ', $us) ?: 'https://blockstream.info/api, https://mempool.space/api'); def_gravar('precos_url', $px ?: 'https://coins.llama.fi');
             def_gravar('evm_fonte', $t('evm_fonte') === 'etherscan' ? 'etherscan' : 'blockscout');
-            foreach (['evm_chave', 'av_tg_token'] as $k) if (!empty($p[$k.'_apagar'])) def_gravar($k, ''); elseif ($t($k) !== '') def_gravar($k, $t($k)); break;
+            foreach (['evm_chave', 'tron_chave', 'av_tg_token'] as $k) if (!empty($p[$k.'_apagar'])) def_gravar($k, ''); elseif ($t($k) !== '') def_gravar($k, $t($k)); break;
         case 'email':
             foreach (['smtp', 'user', 'de'] as $k) def_gravar("av_$k", $t($k)); if ($t('de') !== '' && !filter_var($t('de'), FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('O remetente não é um email válido.');
             def_gravar('av_porta', (string)max(1, min(65535, (int)$t('porta')))); def_gravar('av_seg', in_array($t('seg'), ['starttls', 'tls', 'nenhuma'], true) ? $t('seg') : 'starttls');
@@ -149,6 +149,7 @@ function gravar_definicoes(string $sec, array $p, string $aqui): void {
 function testar_ligacoes(): array {
     $r = []; $t = function (string $n, callable $f) use (&$r) { $i = microtime(true); try { $x = $f(); $r[] = [$n, true, $x.' em '.n_int(1000 * (microtime(true) - $i)).' ms']; } catch (Throwable $e) { $r[] = [$n, false, mb_substr($e->getMessage(), 0, 200)]; } };
     if (rede_ativa(0)) foreach (preg_split('/[\s,]+/', trim(def('esplora', 'https://blockstream.info/api, https://mempool.space/api'))) as $u) $t('Bitcoin · '.parse_url($u, PHP_URL_HOST), fn() => 'Bloco '.n_int((int)obter(rtrim($u, '/').'/blocks/tip/height', 100, 12)));
+    if (rede_ativa(TRON)) $t('Tron · TronGrid', fn() => 'Bloco '.n_int(pedir_tron('/wallet/getnowblock', 0, [])['block_header']['raw_data']['number'] ?? throw new RuntimeException('Resposta sem bloco')));
     foreach (redes_evm() as $k => $x) $t($x[0], function () use ($k) { pedir_evm($k, ['module' => 'account', 'action' => 'balance', 'tag' => 'latest', 'address' => '0x000000000000000000000000000000000000dead'], 0); return 'Respondeu'; });
     $t('Preços', fn() => 'Bitcoin a '.n_usd(obter_json(rtrim(def('precos_url', 'https://coins.llama.fi'), '/').'/prices/current/coingecko:bitcoin')['coins']['coingecko:bitcoin']['price'] ?? throw new RuntimeException('Resposta sem preço')));
     if (def('av_tg_token') !== '') $t('Telegram', function () { try { return 'Bot @'.(obter_json(rtrim(def('av_tg_api', 'https://api.telegram.org'), '/').'/bot'.def('av_tg_token').'/getMe')['result']['username'] ?? '?'); } catch (RuntimeException $x) { throw new RuntimeException(str_contains($x->getMessage(), '401') || str_contains($x->getMessage(), '404') ? 'O token não é válido.' : str_replace(def('av_tg_token'), '…', $x->getMessage())); } });

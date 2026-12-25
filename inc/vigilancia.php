@@ -7,7 +7,7 @@ const INTERVALOS = [1 => '1 minuto', 5 => '5 minutos', 15 => '15 minutos', 60 =>
 
 function vigiar(int $end, string $nome, string $sentido, float $min, int $intervalo): bool {
     $e = linha('SELECT * FROM enderecos WHERE id=?', [$end]);
-    if (!isset(INTERVALOS[$intervalo])) $intervalo = $e['fam'] === 'btc' ? 5 : 15;
+    if (!isset(INTERVALOS[$intervalo])) $intervalo = $e['fam'] === 'evm' ? 15 : 5;
     return q('INSERT INTO vigias (user_id,end_id,nome,sentido,min_usd,intervalo,desde,proxima,quem) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,end_id) DO UPDATE SET nome=excluded.nome,sentido=excluded.sentido,min_usd=excluded.min_usd,intervalo=excluded.intervalo,ativa=1,proxima=excluded.proxima',
         [dono(), $end, mb_substr(trim($nome), 0, 80), in_array($sentido, ['in', 'out'], true) ? $sentido : 'ambos', max(0, $min), $intervalo, agora(), agora(), $_SESSION['nome'] ?? ''])->rowCount() > 0;
 }
@@ -19,7 +19,7 @@ function passo_vigia(): bool {
     $GLOBALS['dono'] = (int)$v['user_id']; // as etiquetas próprias que contam são as de quem vigia
     try {
         q('UPDATE vigias SET aviso=NULL WHERE id=?', [$v['id']]);
-        $novos = $v['fam'] === 'btc' ? ver_btc($v) : ver_evm($v);
+        $novos = match ($v['fam']) { 'btc' => ver_btc($v), 'tron' => ver_tron($v), default => ver_evm($v) };
         q('UPDATE vigias SET ultima=?, proxima=?, falhas=0 WHERE id=?', [agora(), agora($v['intervalo'] * 60), $v['id']]);
         if ($novos) pedir_recolha((int)$v['end_id']); // atualiza a ficha, o grafo e as provas
     } catch (Throwable $x) {

@@ -7,16 +7,17 @@ $cat = (string)($_GET['cat'] ?? ''); if ($cat !== 'sancao' && !isset(CATEGORIAS[
 $todos = !empty($_GET['todos']); $so = (string)($_GET['com'] ?? '');
 $arg = array_filter(['id' => $id, 'aba' => $aba, 'cat' => $cat, 'todos' => $todos ? 1 : null, 'com' => $so]);
 $px = linha('SELECT usd,dia FROM precos WHERE preco_id=? AND dia>=? ORDER BY dia DESC LIMIT 1', [REDES[$rede][2], gmdate('Y-m-d', time() - 2 * 86400)]);
-$t = linha("SELECT TOTAL(CASE WHEN dir='in' THEN usd END) r, TOTAL(CASE WHEN dir='out' THEN usd END) v, somadec(CASE WHEN dir='in' AND tipo<>'token' THEN qtd END) rn, somadec(CASE WHEN dir='out' AND tipo<>'token' THEN qtd END) vn, COUNT(*) n FROM movimentos WHERE end_id=? AND falhou=0", [$id]);
+$so_moeda = $rede === TRON ? "contrato='".USDT_TRON."'" : "tipo<>'token'"; // na Tron o dinheiro anda em USDT
+$t = linha("SELECT TOTAL(CASE WHEN dir='in' THEN usd END) r, TOTAL(CASE WHEN dir='out' THEN usd END) v, somadec(CASE WHEN dir='in' AND $so_moeda THEN qtd END) rn, somadec(CASE WHEN dir='out' AND $so_moeda THEN qtd END) vn, COUNT(*) n FROM movimentos WHERE end_id=? AND falhou=0", [$id]);
 if (!$t['n']) $t = ['r' => null, 'v' => null, 'rn' => null, 'vn' => null]; // nada lido: '–', não zero
-$irmaos = $rede ? linhas('SELECT id,rede FROM enderecos WHERE addr=? AND fam=? AND id IN '.meus_ends().' ORDER BY rede', [$a['addr'], 'evm']) : [];
+$tron = $rede === TRON; $irmaos = $a['fam'] === 'evm' ? linhas('SELECT id,rede FROM enderecos WHERE addr=? AND fam=? AND id IN '.meus_ends().' ORDER BY rede', [$a['addr'], 'evm']) : [];
 $conta = $a['fam'] === 'btc' ? (int)valor('SELECT COUNT(DISTINCT addr) FROM cogastos WHERE end_id=?', [$id]) : (int)valor('SELECT COUNT(*) FROM tokens WHERE end_id=?', [$id]);
 ?>
 <section class="cab"><div><p class="sub"><?php if ($caso) echo '<a href="'.url('caso', ['caso' => $cid]).'">Processo '.e($caso['ref']).'</a>'; if (count($irmaos) > 1) foreach ($irmaos as $x) echo '<a href="'.url('ver', ['id' => $x['id']]).'"'.($x['id'] == $id ? ' aria-current="page"' : '').'>'.e(REDES[$x['rede']][0]).'</a> '; else echo e(REDES[$rede][0]); ?></p>
 <h1 class="mono"><?= e($a['addr']) ?></h1></div>
 <div class="acoes"><button class="leve" data-copiar="<?= e($a['addr']) ?>">Copiar</button><a class="leve" href="<?= e(link_end($rede, $a['addr'])) ?>" target="_blank" rel="noreferrer noopener">Explorador</a><a class="leve" href="<?= url('csv', ['id' => $id]) ?>">Exportar CSV</a>
 <?php if ($cs = linhas("SELECT id,ref,titulo FROM casos WHERE estado='aberto' AND user_id=".dono()." AND id NOT IN (SELECT caso_id FROM caso_enderecos WHERE end_id=?) ORDER BY id DESC", [$id])) { ?><form method="post" class="juntar" action="<?= url('acao', ['id' => $id]) ?>"><?= campo_csrf() ?><input type="hidden" name="acao" value="juntar"><select name="novo_caso" aria-label="Processo"><?php foreach ($cs as $x) echo '<option value="'.$x['id'].'">'.e(mb_strimwidth($x['ref'].' '.$x['titulo'], 0, 40, '…')).'</option>'; ?></select><button class="leve">Juntar ao processo</button></form><?php } ?>
-<?php if ($vg = linha('SELECT * FROM vigias WHERE end_id=? AND user_id=? AND ativa=1', [$id, dono()])) echo '<a class="leve" href="'.url('vigilancia', ['v' => $vg['id']]).'"><span class="ponto">Em vigilância</span></a>'; else echo '<form method="post" action="'.url('vigiar').'">'.campo_csrf().'<input type="hidden" name="acao" value="nova"><input type="hidden" name="endereco" value="'.e($a['addr']).'"><input type="hidden" name="rede" value="'.$rede.'"><input type="hidden" name="intervalo" value="'.($rede ? 15 : 5).'"><input type="hidden" name="ficha" value="'.$id.'"><button class="leve">Vigiar</button></form>'; ?>
+<?php if ($vg = linha('SELECT * FROM vigias WHERE end_id=? AND user_id=? AND ativa=1', [$id, dono()])) echo '<a class="leve" href="'.url('vigilancia', ['v' => $vg['id']]).'"><span class="ponto">Em vigilância</span></a>'; else echo '<form method="post" action="'.url('vigiar').'">'.campo_csrf().'<input type="hidden" name="acao" value="nova"><input type="hidden" name="endereco" value="'.e($a['addr']).'"><input type="hidden" name="rede" value="'.$rede.'"><input type="hidden" name="intervalo" value="'.($a['fam'] === 'evm' ? 15 : 5).'"><input type="hidden" name="ficha" value="'.$id.'"><button class="leve">Vigiar</button></form>'; ?>
 <form method="post" action="<?= url('acao', ['id' => $id]) ?>" data-confirmar="Apagar esta análise, a nota e a vigilância? As etiquetas mantêm-se."><?= campo_csrf() ?><input type="hidden" name="acao" value="apagar"><button class="leve t2">Apagar</button></form>
 <form method="post" action="<?= url('acao', ['id' => $id]) ?>"><?= campo_csrf() ?><button name="acao" value="atualizar"<?= $ativo ? ' disabled' : '' ?>><?= $a['estado'] === 'erro' ? 'Tentar de novo' : 'Atualizar' ?></button></form></div></section>
 
@@ -25,9 +26,9 @@ elseif ($a['estado'] === 'erro') echo '<p class="aviso erro">A recolha parou. '.
 elseif ($a['aviso']) echo '<p class="aviso erro">'.e($a['aviso']).'</p>';
 if ($a['estado'] === 'pronto' && !$a['completo']) { ?><form method="post" class="aviso erro linha" action="<?= url('acao', ['id' => $id]) ?>"><?= campo_csrf() ?><span><b>Análise parcial.</b> Foram lidas as <?= n_int($a['tx_lidas']) ?> transações mais recentes<?= $a['tx_total'] !== null ? ' de '.n_int($a['tx_total']) : '' ?>. Totais e contrapartes referem-se só a essas.</span><button class="leve" name="acao" value="mais">Ler mais 2000</button></form><?php } ?>
 
-<dl class="nums"><div><dt>Saldo atual<dd><?= n_qtd($a['saldo']).' '.e($moeda) ?><small><?= $px && $a['saldo'] !== null ? n_usd($a['saldo'] * $px['usd']) : 'sem preço atual' ?></small></div>
-<div><dt>Recebido<dd><?= n_qtd($t['n'] ?? 0 ? $t['rn'] ?? '0' : null).' '.e($moeda) ?><small><?= n_usd($t['r']) ?> à data<?= $rede ? ', com tokens' : '' ?></small></div>
-<div><dt>Enviado<dd><?= n_qtd($t['n'] ?? 0 ? $t['vn'] ?? '0' : null).' '.e($moeda) ?><small><?= n_usd($t['v']) ?> à data<?= $rede ? ', com tokens' : '' ?></small></div>
+<dl class="nums"><div><dt>Saldo atual<dd><?= $tron && $a['usdt'] !== null ? saldo($a) : n_qtd($a['saldo']).' '.e($moeda).'<small>'.($px && $a['saldo'] !== null ? n_usd($a['saldo'] * $px['usd']) : 'sem preço atual').'</small>' ?></div>
+<div><dt>Recebido<dd><?= n_qtd($t['n'] ?? 0 ? $t['rn'] ?? '0' : null).' '.($tron ? 'USDT' : e($moeda)) ?><small><?= n_usd($t['r']) ?> à data<?= $tron ? ', com TRX' : ($rede ? ', com tokens' : '') ?></small></div>
+<div><dt>Enviado<dd><?= n_qtd($t['n'] ?? 0 ? $t['vn'] ?? '0' : null).' '.($tron ? 'USDT' : e($moeda)) ?><small><?= n_usd($t['v']) ?> à data<?= $tron ? ', com TRX' : ($rede ? ', com tokens' : '') ?></small></div>
 <div><dt>Transações<dd><?= n_int($a['tx_total'] ?? $a['tx_lidas']).($a['tx_total'] === null && !$a['completo'] ? '+' : '') ?><small><?= n_int($a['tx_lidas']) ?> lidas</small></div>
 <div><dt>Primeira atividade<dd><?= data($a['primeira'], false) ?><small><?= $a['primeira'] ? substr($a['primeira'], 11, 5).' UTC' : 'desconhecida' ?></small></div>
 <div><dt>Última atividade<dd><?= data($a['ultima'], false) ?><small><?= $a['ultima'] ? substr($a['ultima'], 11, 5).' UTC' : '–' ?></small></div></dl>
@@ -95,7 +96,7 @@ elseif ($aba === 'provas') {
 } else {
     $l = linhas('SELECT * FROM tokens WHERE end_id=? ORDER BY simbolo LIMIT 500', [$id]);
     usort($l, fn($x, $y) => isset(TOKENS[$rede][$y['contrato']]) <=> isset(TOKENS[$rede][$x['contrato']]));
-    if (!$l) echo '<p class="vazio">'.(def('evm_fonte', 'blockscout') === 'blockscout' ? 'Sem tokens nesta carteira.' : 'O saldo de tokens só está disponível com a Blockscout como fonte.').'</p>'; else {
+    if (!$l) echo '<p class="vazio">'.($tron || def('evm_fonte', 'blockscout') === 'blockscout' ? 'Sem tokens nesta carteira.' : 'O saldo de tokens só está disponível com a Blockscout como fonte.').'</p>'; else {
         echo '<div class="tab"><table><thead><tr><th>Token<th>Nome<th>Contrato<th class="n">Saldo</thead><tbody>';
         foreach ($l as $x) echo '<tr><td>'.ativo(['ativo' => $x['simbolo'], 'contrato' => $x['contrato']], TOKENS[$rede][$x['contrato']] ?? null).'<td>'.e($x['nome']).'<td><a class="mono" href="'.e(link_end($rede, $x['contrato'])).'" target="_blank" rel="noreferrer noopener">'.e($x['contrato']).'</a><td class="n">'.n_qtd($x['qtd']).'</tr>';
         echo '</tbody></table></div>'; }

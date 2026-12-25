@@ -2,8 +2,10 @@
 defined('IDDCHAIN') or exit;
 
 /* Redes suportadas. 'pago' = na Etherscan só com plano pago; na Blockscout todas funcionam com a chave gratuita, exceto a BNB. */
+const TRON = 195; // número da moeda no registo SLIP-44; não colide com nenhuma das redes EVM usadas
 const REDES = [
     0     => ['Bitcoin', 'BTC', 'bitcoin', 'https://mempool.space'],
+    TRON  => ['Tron', 'TRX', 'tron', 'https://tronscan.org'],
     1     => ['Ethereum', 'ETH', 'ethereum', 'https://etherscan.io'],
     137   => ['Polygon', 'POL', 'polygon-ecosystem-token', 'https://polygonscan.com'],
     42161 => ['Arbitrum One', 'ETH', 'ethereum', 'https://arbiscan.io'],
@@ -17,6 +19,8 @@ const SEM_BLOCKSCOUT = [56];
 
 /* Contratos conhecidos: só estes contam como verdadeiros (há milhares de tokens falsos com o nome "USDT"). */
 const TOKENS = [
+    TRON => ['TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' => ['USDT', 'tether'], 'TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8' => ['USDC', 'usd-coin'], 'TPYmHEhy5n8TCEfYGqW2rPxsghSfzghPDn' => ['USDDOLD', 'usdd'],
+             'TUpMhErZL2fhh4sVNULAbNKLokS4GjC1F4' => ['TUSD', 'true-usd'], 'TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR' => ['WTRX', 'tron']],
     1 => ['0xdac17f958d2ee523a2206206994597c13d831ec7' => ['USDT', 'tether'], '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' => ['USDC', 'usd-coin'],
           '0x6b175474e89094c44da98b954eedeac495271d0f' => ['DAI', 'dai'], '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' => ['WETH', 'ethereum'],
           '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599' => ['WBTC', 'wrapped-bitcoin']],
@@ -72,8 +76,19 @@ function n_qtd(?string $v): string {
 function n_usd(mixed $v): string { return $v === null ? '–' : number_format((float)$v, 2, ',', ' ').' $'; }
 function data(?string $d, bool $hora = true): string { return $d ? substr($d, 0, $hora ? 16 : 10) : '–'; }
 function curto(string $a): string { return strlen($a) > 24 ? substr($a, 0, 10).'…'.substr($a, -8) : $a; }
-function link_tx(int $rede, string $tx): string { return REDES[$rede][3].'/tx/'.$tx; }
-function link_end(int $rede, string $a): string { return REDES[$rede][3].'/address/'.$a; }
+function link_tx(int $rede, string $tx): string { return REDES[$rede][3].($rede === TRON ? '/#/transaction/' : '/tx/').$tx; }
+function link_end(int $rede, string $a): string { return REDES[$rede][3].($rede === TRON ? '/#/address/' : '/address/').$a; }
+/** Família do endereço: define a fonte dos dados e as etiquetas que se lhe aplicam. */
+function fam_de(int|string $rede): string { return match ((int)$rede) { 0 => 'btc', TRON => 'tron', default => 'evm' }; }
+/** Redes a usar para um endereço. Só nos 0x há escolha: o mesmo endereço existe em várias redes. */
+function redes_de(string $fam, array $escolhidas): array {
+    return match ($fam) { 'btc' => [0], 'tron' => [TRON], default => array_values(array_filter(array_map('intval', $escolhidas), fn($r) => isset(REDES[$r]) && fam_de($r) === 'evm')) };
+}
+/** Saldo para tabelas. Na Tron o que interessa é quase sempre o USDT, por isso vem primeiro. */
+function saldo(array $x): string {
+    $m = n_qtd($x['saldo']).' '.e(REDES[$x['rede']][1]);
+    return (int)$x['rede'] === TRON && ($x['usdt'] ?? null) !== null ? n_qtd($x['usdt']).' USDT<small>'.$m.'</small>' : $m;
+}
 
 /* ---------- pequenos blocos de HTML ---------- */
 function marcas(array $i): string {
@@ -84,14 +99,14 @@ function marcas(array $i): string {
     }
     return $h;
 }
-const SIGLAS = [0 => 'BTC', 1 => 'ETH', 137 => 'POL', 42161 => 'ARB', 10 => 'OP', 8453 => 'BASE', 100 => 'GNO', 56 => 'BNB'];
+const SIGLAS = [0 => 'BTC', TRON => 'TRX', 1 => 'ETH', 137 => 'POL', 42161 => 'ARB', 10 => 'OP', 8453 => 'BASE', 100 => 'GNO', 56 => 'BNB'];
 /** Seletor de várias redes 0x. O app.js mostra no botão a rede reconhecida pelo endereço; sem JavaScript, abre e escolhe-se à mão. $livre: há vários endereços, a escolha está sempre disponível. */
 function seletor_redes(string $nome, string $classe = '', ?array $on = null, bool $livre = false): string {
     $rs = redes_evm(); $es = def('evm_fonte', 'blockscout') === 'etherscan'; $pago = $es ? PAGO_ETHERSCAN : SEM_BLOCKSCOUT; $on ??= [array_key_first($rs) ?? 0]; $l = '';
     foreach ($rs as $k => $r) { $p = in_array($k, $pago, true); $fora = $p && !$es; // na Blockscout não há como a consultar
         $l .= '<label class="redes-l"><input type="checkbox" name="'.$nome.'" value="'.$k.'"'.(in_array($k, $on, true) && !$fora ? ' checked' : '').($fora ? ' disabled' : '').'><span class="rb rb-'.$k.'" aria-hidden="true">'.SIGLAS[$k].'</span><span>'.e($r[0]).'</span>'.($p ? '<small>'.($es ? 'Plano pago' : 'Chave paga').'</small>' : '').'</label>'; }
     if (!$rs && $livre) return '';
-    return '<details class="redes-s '.$classe.'" data-redes'.($livre ? ' data-livre' : '').(rede_ativa(0) ? '' : ' data-sem-btc').'><summary><span class="rb-g" data-marcas></span><span class="redes-t"><small>'.($livre ? 'Redes dos endereços 0x' : 'Rede').'</small><b data-resumo>'.($livre ? 'Escolher' : 'Automática').'</b></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></summary>'
+    return '<details class="redes-s '.$classe.'" data-redes'.($livre ? ' data-livre' : '').(rede_ativa(0) ? '' : ' data-sem-btc').(rede_ativa(TRON) ? '' : ' data-sem-tron').'><summary><span class="rb-g" data-marcas></span><span class="redes-t"><small>'.($livre ? 'Redes dos endereços 0x' : 'Rede').'</small><b data-resumo>'.($livre ? 'Escolher' : 'Automática').'</b></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></summary>'
         .'<div class="redes-p"><div class="redes-c"><b>Redes a analisar</b><button type="button" data-todas>Escolher todas</button></div>'.($l ?: '<p class="dica">As redes 0x estão desativadas.</p>')
         .($rs && def('evm_chave') === '' ? '<p class="dica">Falta a chave de API para as redes 0x. '.(e_admin() ? '<a href="'.url('definicoes', ['sec' => 'ligacoes']).'">Configurar chave gratuita</a>' : 'Peça ao administrador.').'</p>' : '').'</div></details>';
 }

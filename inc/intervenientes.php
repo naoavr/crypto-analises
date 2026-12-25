@@ -17,7 +17,7 @@ function nif_valido(string $n): bool {
 }
 /** Endereço de uma rede que ainda não se analisa? Guarda-se na mesma, exceto se tiver forma de chave secreta. $erro: o que ler_endereco() respondeu. */
 function outra_rede(string $a, string $erro): bool {
-    return (str_contains($erro, 'Tron') || str_contains($erro, 'não reconhecido')) && preg_match('/^(?:[A-Za-z0-9:_.-]{25,64}|[48][1-9A-HJ-NP-Za-km-z]{94}|[48][1-9A-HJ-NP-Za-km-z]{105}|addr1[a-z0-9]{50,110})$/', $a) && !preg_match('/^(?:s[1-9A-HJ-NP-Za-km-z]{28}|S[A-Z2-7]{55}|[0-9a-f]{32,64})$/', $a);
+    return str_contains($erro, 'não reconhecido') && preg_match('/^(?:[A-Za-z0-9:_.-]{25,64}|[48][1-9A-HJ-NP-Za-km-z]{94}|[48][1-9A-HJ-NP-Za-km-z]{105}|addr1[a-z0-9]{50,110})$/', $a) && !preg_match('/^(?:s[1-9A-HJ-NP-Za-km-z]{28}|S[A-Z2-7]{55}|[0-9a-f]{32,64})$/', $a);
 }
 /** O que é cada endereço, para o assistente do processo novo: rede, etiquetas e outros processos da pessoa onde já aparece. */
 function reconhecer(array $l): array {
@@ -25,8 +25,9 @@ function reconhecer(array $l): array {
     foreach (array_slice(array_values(array_unique(array_filter(array_map(fn($x) => is_string($x) ? trim($x) : '', $l), 'strlen'))), 0, 200) as $t) {
         $x = ['a' => $t, 'ok' => true, 'msg' => '', 'marcas' => '', 'outros' => []];
         try {
-            [$f, $a] = ler_endereco($t); $x['k'] = $f === 'btc' ? '0' : '0x'; $x['rede'] = $f === 'btc' ? 'Bitcoin' : 'Rede 0x'; $x['marcas'] = marcas(identificar($f, [$a])[$a] ?? []);
+            [$f, $a] = ler_endereco($t); $x['k'] = ['btc' => '0', 'tron' => 'T', 'evm' => '0x'][$f]; $x['rede'] = ['btc' => 'Bitcoin', 'tron' => 'Tron', 'evm' => 'Rede 0x'][$f]; $x['marcas'] = marcas(identificar($f, [$a])[$a] ?? []);
             if ($f === 'btc' && !rede_ativa(0)) $x['msg'] = 'A rede Bitcoin está desativada: fica guardada, sem análise.';
+            if ($f === 'tron' && !rede_ativa(TRON)) $x['msg'] = 'A rede Tron está desativada: fica guardada, sem análise.';
             if ($f === 'evm' && (def('evm_chave') === '' || !redes_evm())) $x['msg'] = 'Fica guardada. A análise precisa da chave de API das redes 0x.';
             $x['outros'] = array_column(linhas('SELECT DISTINCT c.ref FROM casos c JOIN caso_enderecos k ON k.caso_id=c.id JOIN enderecos e ON e.id=k.end_id WHERE c.user_id=? AND e.fam=? AND e.addr=? LIMIT 5', [dono(), $f, $a]), 'ref');
         } catch (InvalidArgumentException $e) {
@@ -49,7 +50,7 @@ function ler_interveniente(array $p): array {
     if ($d['nascimento'] !== '' && (!preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $d['nascimento'], $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || $d['nascimento'] > gmdate('Y-m-d') || $m[1] < 1850)) throw new InvalidArgumentException("$q: a data não é válida.");
     if ($d['email'] !== '' && !filter_var($d['email'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException("$q: o email não é válido.");
     $av = preg_match('/^\d{9}$/', $d['nif']) && !nif_valido($d['nif']) ? ["$q: o NIF {$d['nif']} não passa na verificação. Foi guardado; confirme-o."] : [];
-    $redes = array_values(array_filter(array_map('intval', (array)($p['redes'] ?? [])), fn($r) => $r && isset(REDES[$r]))); $c = [];
+    $redes = redes_de('evm', (array)($p['redes'] ?? [])); $c = [];
     foreach (preg_split('/\R/', (string)($p['carteiras'] ?? '')) as $l) {
         if (trim($l) === '') continue;
         [$a, $rot] = array_pad(preg_split('/[\s;,]+/', trim($l), 2), 2, '');
@@ -61,7 +62,7 @@ function ler_interveniente(array $p): array {
             $f = '';
         }
         if ($f === 'evm' && !$redes) throw new InvalidArgumentException("$q: escolha pelo menos uma rede para os endereços 0x.");
-        foreach ($f === 'btc' ? [0] : ($f === 'evm' ? $redes : [null]) as $r) $c["$r|$a"] = [$a, $r, mb_substr(trim($rot), 0, 120)];
+        foreach ($f === '' ? [null] : redes_de($f, $redes) as $r) $c["$r|$a"] = [$a, $r, mb_substr(trim($rot), 0, 120)];
     }
     if (count($c) > 200) throw new InvalidArgumentException("$q: são aceites até 200 carteiras de cada vez.");
     return [$d, array_values($c), $av];
@@ -86,13 +87,13 @@ function analisar_carteira(int $caso, int $cart): bool {
     $c = linha('SELECT c.*, i.qualidade FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE c.id=? AND i.caso_id=?', [$cart, $caso]);
     if (!$c || $c['rede'] === null) return false;
     try { exigir_rede((int)$c['rede']); } catch (InvalidArgumentException) { return false; }
-    $e = criar_endereco($c['rede'] ? 'evm' : 'btc', (int)$c['rede'], $c['addr']); refrescar_antigo($e); q('UPDATE inter_carteiras SET end_id=? WHERE id=?', [$e, $cart]);
+    $e = criar_endereco(fam_de($c['rede']), (int)$c['rede'], $c['addr']); refrescar_antigo($e); q('UPDATE inter_carteiras SET end_id=? WHERE id=?', [$e, $cart]);
     if (juntar_ao_caso($caso, $e, QUALIDADE_PAPEL[$c['qualidade']] ?? 'por_classificar')) registar('Endereço junto ao processo', REDES[$c['rede']][0].' '.$c['addr'], $caso);
     return true;
 }
 function intervenientes(int $caso): array {
     $l = array_column(linhas('SELECT * FROM intervenientes WHERE caso_id=? ORDER BY id', [$caso]), null, 'id'); foreach ($l as &$i) $i['carteiras'] = []; unset($i);
-    foreach (linhas('SELECT c.*, e.fam, e.saldo, e.estado, e.completo, e.aviso, k.papel FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id AND i.caso_id=? LEFT JOIN enderecos e ON e.id=c.end_id LEFT JOIN caso_enderecos k ON k.end_id=c.end_id AND k.caso_id=i.caso_id ORDER BY c.id', [$caso]) as $c) $l[$c['inter_id']]['carteiras'][] = $c;
+    foreach (linhas('SELECT c.*, e.fam, e.saldo, e.usdt, e.estado, e.completo, e.aviso, k.papel FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id AND i.caso_id=? LEFT JOIN enderecos e ON e.id=c.end_id LEFT JOIN caso_enderecos k ON k.end_id=c.end_id AND k.caso_id=i.caso_id ORDER BY c.id', [$caso]) as $c) $l[$c['inter_id']]['carteiras'][] = $c;
     return $l;
 }
 /** Quem se sabe ser titular de cada endereço do processo: ['rede|endereço' => 'Nome, Nome']. */
@@ -100,7 +101,7 @@ function titulares(int $caso): array {
     $r = []; foreach (linhas("SELECT c.rede, c.addr, COALESCE(NULLIF(i.nome,''),i.alcunha) n FROM inter_carteiras c JOIN intervenientes i ON i.id=c.inter_id WHERE i.caso_id=? AND c.rede IS NOT NULL ORDER BY i.id", [$caso]) as $x) $r[$x['rede'].'|'.$x['addr']][] = $x['n'];
     return array_map(fn($n) => implode(', ', array_unique($n)), $r);
 }
-function rede_carteira(array $c): string { return $c['rede'] === null ? (preg_match('/^T[1-9A-HJ-NP-Za-km-z]{33}$/', $c['addr']) ? 'Tron' : 'Outra rede') : REDES[$c['rede']][0]; }
+function rede_carteira(array $c): string { return $c['rede'] === null ? 'Outra rede' : REDES[$c['rede']][0]; }
 /** Pares [rótulo, valor] da identificação preenchida. */
 function identificacao(array $i): array {
     $c = $i['tipo'] === 'coletiva';

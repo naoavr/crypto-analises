@@ -63,7 +63,7 @@ case 'analisar':
     if (!$post) ir($de_volta);
     try {
         [$fam, $addr] = ler_endereco((string)($_POST['endereco'] ?? ''));
-        $redes = $fam === 'btc' ? [0] : array_values(array_filter(array_map('intval', (array)($_POST['redes'] ?? [])), fn($r) => $r && isset(REDES[$r])));
+        $redes = redes_de($fam, (array)($_POST['redes'] ?? []));
         if (!$redes) throw new InvalidArgumentException('Escolha pelo menos uma rede para o endereço 0x.');
         foreach ($redes as $r) exigir_rede($r);
         $ids = [];
@@ -108,7 +108,7 @@ case 'novo_caso':
             $l = array_map('ler_interveniente', $form['i']); // primeiro valida-se tudo: ou fica completo, ou nada é criado
             $n = criar_caso((string)($_POST['ref'] ?? ''), (string)$_POST['titulo'], (string)($_POST['descricao'] ?? '')); registar('Processo criado', trim((string)$_POST['titulo']), $n);
             foreach ($l as [$d, $c, $av]) { gravar_interveniente($n, 0, $d, $c); foreach ($av as $x) aviso($x, 'erro'); }
-            $falta = 0; foreach ($soltas as [$sa, $sr]) { try { exigir_rede($sr); } catch (InvalidArgumentException $x) { $falta++; aviso("$sa não foi junta ao processo. ".$x->getMessage(), 'erro'); continue; } $ei = criar_endereco($sr ? 'evm' : 'btc', $sr, $sa); refrescar_antigo($ei); if (juntar_ao_caso($n, $ei)) registar('Endereço junto ao processo', REDES[$sr][0].' '.$sa, $n); }
+            $falta = 0; foreach ($soltas as [$sa, $sr]) { try { exigir_rede($sr); } catch (InvalidArgumentException $x) { $falta++; aviso("$sa não foi junta ao processo. ".$x->getMessage(), 'erro'); continue; } $ei = criar_endereco(fam_de($sr), $sr, $sa); refrescar_antigo($ei); if (juntar_ao_caso($n, $ei)) registar('Endereço junto ao processo', REDES[$sr][0].' '.$sa, $n); }
             ir(url('caso', ['caso' => $n] + ($l ? ['aba' => 'intervenientes'] : [])));
         } catch (InvalidArgumentException $x) { $erro_form = $x->getMessage(); if ($passo > 1 && preg_match('/carteira|chave privada|redes? para/i', $erro_form)) $passo = 3; }
     }
@@ -152,7 +152,7 @@ case 'assinalar':
     $tx = strtolower(trim((string)($_POST['txid'] ?? ''))); $r = ($_POST['rede'] ?? '') === '' ? null : (int)$_POST['rede'];
     if (!preg_match('/^(0x)?[0-9a-f]{64}$/', $tx)) { aviso('A hash de uma transação tem 64 caracteres (ou 0x e 64).', 'erro'); ir($volta); }
     $d = dados_tx($tx, $r, (int)($_POST['end'] ?? 0));
-    if (!$d) { aviso(str_starts_with($tx, '0x') ? 'Essa transação não está nas análises. Nas redes 0x, analise primeiro um dos endereços envolvidos.' : 'Essa transação não foi encontrada na rede Bitcoin, ou não tem endereços identificáveis.', 'erro'); ir($volta); }
+    if (!$d) { aviso(str_starts_with($tx, '0x') ? 'Essa transação não está nas análises. Nas redes 0x, analise primeiro um dos endereços envolvidos.' : 'Essa transação não foi encontrada na Bitcoin nem na Tron, ou não tem endereços identificáveis.', 'erro'); ir($volta); }
     if (($_POST['para_caso'] ?? '') === 'novo') {
         $t = mb_substr(trim((string)($_POST['titulo'] ?? '')), 0, 200); $ref = mb_substr(trim((string)($_POST['ref'] ?? '')), 0, 60);
         if ($t === '') { aviso('Indique o título do processo novo.', 'erro'); ir($volta); }
@@ -163,7 +163,7 @@ case 'assinalar':
     if (!$c || $c['estado'] !== 'aberto') { aviso($c ? 'Esse processo está fechado.' : 'Esse processo já não existe.', 'erro'); ir($volta); }
     $nova = assinalar($n, $tx, $d, (string)($_POST['motivo'] ?? ''), (string)($_POST['nota'] ?? ''));
     registar($nova ? 'Transação assinalada' : 'Transação assinalada alterada', $tx.': '.(MOTIVOS_TX[$_POST['motivo'] ?? ''] ?? MOTIVOS_TX['relevante']).(trim((string)($_POST['nota'] ?? '')) !== '' ? '. '.mb_substr(trim((string)$_POST['nota']), 0, 500) : ''), $n);
-    if (!empty($_POST['juntar'])) { $ei = $d['end_id'] ?: criar_endereco($d['rede'] ? 'evm' : 'btc', (int)$d['rede'], $d['addr']); refrescar_antigo((int)$ei); if (juntar_ao_caso($n, (int)$ei)) registar('Endereço junto ao processo', REDES[$d['rede']][0].' '.$d['addr'], $n); }
+    if (!empty($_POST['juntar'])) { $ei = $d['end_id'] ?: criar_endereco(fam_de($d['rede']), (int)$d['rede'], $d['addr']); refrescar_antigo((int)$ei); if (juntar_ao_caso($n, (int)$ei)) registar('Endereço junto ao processo', REDES[$d['rede']][0].' '.$d['addr'], $n); }
     aviso(($nova ? 'Transação assinalada no processo ' : 'Alteração guardada no processo ').$c['ref'].'.'); ir($volta);
 case 'caso_acao':
     if (!$post || !$caso) ir($de_volta);
@@ -311,8 +311,8 @@ case 'vigiar':
     switch ($_POST['acao'] ?? '') {
         case 'nova':
             try {
-                [$fam, $addr] = ler_endereco((string)($_POST['endereco'] ?? '')); $r = $fam === 'btc' ? 0 : (int)($_POST['rede'] ?? 1);
-                if (!isset(REDES[$r]) || ($fam === 'evm' && !$r)) throw new InvalidArgumentException('Escolha a rede do endereço 0x.');
+                [$fam, $addr] = ler_endereco((string)($_POST['endereco'] ?? '')); $r = redes_de($fam, [(int)($_POST['rede'] ?? 1)])[0] ?? null;
+                if ($r === null) throw new InvalidArgumentException('Escolha a rede do endereço 0x.');
                 exigir_rede($r); $ei = criar_endereco($fam, $r, $addr); guardar_end($ei);
                 vigiar($ei, (string)($_POST['nome'] ?? ''), (string)($_POST['sentido'] ?? ''), (float)($_POST['min'] ?? 0), (int)($_POST['intervalo'] ?? 5));
                 registar('Vigilância iniciada', REDES[$r][0].' '.$addr); aviso('Carteira em observação. Será avisado de qualquer movimento a partir de agora.');
