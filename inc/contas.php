@@ -5,7 +5,7 @@ defined('IDDCHAIN') or exit;
    processos, lista de endereços, notas, etiquetas próprias, vigilância e alertas são de cada pessoa. */
 
 const PAPEIS_CONTA = ['analista' => 'Analista', 'admin' => 'Administrador'];
-const REGISTO_CONTAS = ['Entrada', 'Palavra-passe alterada', 'Conta alterada', 'Utilizador criado', 'Utilizador alterado', 'Palavra-passe reposta', 'Utilizador eliminado', 'Área de trabalho transferida', 'Definições alteradas', 'Plataforma atualizada', 'Falha na atualização'];
+const REGISTO_CONTAS = ['Entrada', 'Entrada falhada', 'Entradas bloqueadas', 'Palavra-passe alterada', 'Conta alterada', 'Utilizador criado', 'Utilizador alterado', 'Palavra-passe reposta', 'Utilizador eliminado', 'Área de trabalho transferida', 'Definições alteradas', 'Plataforma atualizada', 'Falha na atualização'];
 
 /** De quem é o trabalho em curso: a pessoa com sessão aberta ou, no trabalho de fundo, o dono do processo ou da vigia. */
 function dono(): int { return (int)($GLOBALS['dono'] ?? $_SESSION['uid'] ?? 0); }
@@ -48,7 +48,7 @@ function gerir_utilizadores(array $p): void {
             $n = trim((string)($p['nome'] ?? ''));
             if (!preg_match('/^[\p{L}\p{N}._@-][\p{L}\p{N} ._@-]{1,59}$/u', $n)) throw new InvalidArgumentException('O nome de utilizador deve ter entre 2 e 60 caracteres: letras, números, espaços, ponto, hífen, @ e _.');
             // o registo de ações identifica as pessoas pelo nome: um nome já usado não pode passar para outra pessoa
-            if (in_array(mb_strtolower($n), ['sistema', 'automática'], true) || valor('SELECT 1 FROM utilizadores WHERE nome=?', [$n]) || valor('SELECT 1 FROM registo WHERE quem=? COLLATE NOCASE LIMIT 1', [$n])) throw new InvalidArgumentException('Esse nome de utilizador já existe ou já foi usado.');
+            if (in_array(mb_strtolower($n), ['sistema', 'automática', 'desconhecido'], true) || valor('SELECT 1 FROM utilizadores WHERE nome=?', [$n]) || valor('SELECT 1 FROM registo WHERE quem=? COLLATE NOCASE LIMIT 1', [$n])) throw new InvalidArgumentException('Esse nome de utilizador já existe ou já foi usado.');
             $s = senha_provisoria();
             q('INSERT INTO utilizadores (nome,hash,papel,email,trocar,criado) VALUES (?,?,?,?,1,?)', [$n, password_hash($s, PASSWORD_DEFAULT), $papel, $email, agora()]);
             registar('Utilizador criado', $n.', '.PAPEIS_CONTA[$papel]); $_SESSION['provisoria'] = [$n, $s]; return;
@@ -57,6 +57,7 @@ function gerir_utilizadores(array $p): void {
             $ativo = empty($p['ativo']) ? 0 : 1;
             if ((int)$u['id'] === $eu && (!$ativo || $papel !== 'admin')) throw new InvalidArgumentException('Não pode retirar a si próprio o acesso de administrador. Peça a outro administrador.');
             q('UPDATE utilizadores SET papel=?,email=?,ativo=? WHERE id=?', [$papel, $email, $ativo, $u['id']]);
+            if (!$ativo) q('UPDATE alertas SET email=IIF(email=0,2,email), tg=IIF(tg=0,2,tg) WHERE vigia_id IN (SELECT id FROM vigias WHERE user_id=?)', [$u['id']]); // o que estava por enviar já não sai
             registar('Utilizador alterado', $u['nome'].', '.PAPEIS_CONTA[$papel].($ativo ? '' : ', sem acesso')); aviso('Utilizador guardado.'); return;
         case 'repor':
             if (!$u || (int)$u['id'] === $eu) throw new InvalidArgumentException('Para mudar a sua palavra-passe use "A minha conta".');
@@ -66,12 +67,19 @@ function gerir_utilizadores(array $p): void {
             $d = linha('SELECT * FROM utilizadores WHERE id=? AND ativo=1', [(int)($p['para'] ?? 0)]);
             if (!$u || !$d || $u['id'] === $d['id']) throw new InvalidArgumentException('Escolha para quem passam os processos.');
             $n = (int)valor('SELECT COUNT(*) FROM casos WHERE user_id=?', [$u['id']]);
-            transacao(function () use ($u, $d) {
+            $juntos = 0; transacao(function () use ($u, $d, &$juntos) {
                 q('UPDATE casos SET user_id=? WHERE user_id=?', [$d['id'], $u['id']]);
+                // o que ambos têm não se perde: as notas juntam-se, a etiqueta de quem sai passa para a nota da outra e os alertas mudam de vigia
+                $junta = fn(string $a, string $b) => trim($a) === '' ? $b : rtrim($a)."\n\n".$b; $de = "De {$u['nome']}: ";
+                foreach (linhas("SELECT a.end_id, a.nota, b.nota minha FROM meus_enderecos a JOIN meus_enderecos b ON b.end_id=a.end_id AND b.user_id=? WHERE a.user_id=? AND COALESCE(a.nota,'')<>'' AND COALESCE(a.nota,'')<>COALESCE(b.nota,'')", [$d['id'], $u['id']]) as $x)
+                    { q('UPDATE meus_enderecos SET nota=? WHERE user_id=? AND end_id=?', [$junta((string)$x['minha'], $de.$x['nota']), $d['id'], $x['end_id']]); $juntos++; }
+                foreach (linhas("SELECT b.id, b.nota minha, a.nome, a.cat, a.nota FROM etiquetas a JOIN etiquetas b ON b.fam=a.fam AND b.addr=a.addr AND b.propria=? WHERE a.propria=? AND (a.nome<>b.nome OR a.cat<>b.cat OR COALESCE(a.nota,'')<>COALESCE(b.nota,''))", [$d['id'], $u['id']]) as $x)
+                    { q('UPDATE etiquetas SET nota=? WHERE id=?', [$junta((string)$x['minha'], $de.$x['nome'].' ('.(CATEGORIAS[$x['cat']][0] ?? $x['cat']).')'.(trim((string)$x['nota']) !== '' ? '. '.$x['nota'] : '')), $x['id']]); $juntos++; }
+                foreach (linhas('SELECT a.id, b.id para FROM vigias a JOIN vigias b ON b.end_id=a.end_id AND b.user_id=? WHERE a.user_id=?', [$d['id'], $u['id']]) as $x) q('UPDATE OR IGNORE alertas SET vigia_id=? WHERE vigia_id=?', [$x['para'], $x['id']]);
                 foreach (['meus_enderecos' => 'user_id', 'vigias' => 'user_id', 'etiquetas' => 'propria'] as $t => $c) q("UPDATE OR IGNORE $t SET $c=? WHERE $c=?", [$d['id'], $u['id']]);
                 q('DELETE FROM meus_enderecos WHERE user_id=?', [$u['id']]); q('DELETE FROM vigias WHERE user_id=?', [$u['id']]); q('DELETE FROM etiquetas WHERE propria=?', [$u['id']]);
             });
-            registar('Área de trabalho transferida', $u['nome'].' para '.$d['nome'].", $n processo(s)"); aviso("$n processo(s) de {$u['nome']} passaram para {$d['nome']}, com os endereços, etiquetas e vigilância."); return;
+            registar('Área de trabalho transferida', $u['nome'].' para '.$d['nome'].", $n processo(s)".($juntos ? ", $juntos nota(s) ou etiqueta(s) juntas" : '')); aviso("$n processo(s) de {$u['nome']} passaram para {$d['nome']}, com os endereços, etiquetas e vigilância.".($juntos ? " Em $juntos caso(s) ambos tinham nota ou etiqueta no mesmo endereço: foram juntas na nota." : '')); return;
         case 'eliminar':
             if (!$u || (int)$u['id'] === $eu) throw new InvalidArgumentException('Não pode eliminar a sua própria conta.');
             if ($n = (int)valor('SELECT COUNT(*) FROM casos WHERE user_id=?', [$u['id']])) throw new InvalidArgumentException("{$u['nome']} tem $n processo(s). Transfira-os primeiro, ou retire apenas o acesso.");
@@ -134,7 +142,8 @@ function gravar_definicoes(string $sec, array $p, string $aqui): void {
             def_gravar('evm_fonte', $t('evm_fonte') === 'etherscan' ? 'etherscan' : 'blockscout');
             foreach (['evm_chave', 'tron_chave', 'av_tg_token'] as $k) if (!empty($p[$k.'_apagar'])) def_gravar($k, ''); elseif ($t($k) !== '') def_gravar($k, $t($k)); break;
         case 'email':
-            foreach (['smtp', 'user', 'de'] as $k) def_gravar("av_$k", $t($k)); if ($t('de') !== '' && !filter_var($t('de'), FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('O remetente não é um email válido.');
+            if ($t('de') !== '' && !filter_var($t('de'), FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('O remetente não é um email válido. Nada foi guardado.');
+            foreach (['smtp', 'user', 'de'] as $k) def_gravar("av_$k", $t($k));
             def_gravar('av_porta', (string)max(1, min(65535, (int)$t('porta')))); def_gravar('av_seg', in_array($t('seg'), ['starttls', 'tls', 'nenhuma'], true) ? $t('seg') : 'starttls');
             if (!empty($p['pass_apagar'])) def_gravar('av_pass', ''); elseif ((string)($p['pass'] ?? '') !== '') def_gravar('av_pass', mb_substr(str_replace(["\r", "\n"], '', $p['pass']), 0, 200)); break;
         case 'seo':

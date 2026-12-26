@@ -177,3 +177,5 @@ td.pilha form,td.pilha>button{display:block;margin:0;width:100%}td.pilha form+fo
 dialog .cab-sec{align-items:flex-start;margin-bottom:4px}dialog .cab-sec h2{padding-top:6px}dialog .cab-sec button{min-height:40px}
 .painel .topo{align-items:center;margin-bottom:8px}.painel .topo .sub{margin:0}.painel .cab-h3{margin:22px 0 0;padding-top:14px;border-top:1px solid var(--l)}.painel .cab-h3 h3{margin:0;padding:0;border:0}
 @media(max-width:760px){.cab-pag .acoes,.cab-caso .acoes,.cab-sec .acoes{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}.cab-sec{gap:10px}.cab-pag.cola{flex-wrap:wrap;gap:10px}.cab-pag.cola .acoes,.cab-caso .acoes,dialog .cab-sec .acoes{margin-left:auto;justify-content:flex-end}}
+/* ---------- versões anteriores de um texto ---------- */
+.versoes section{padding:12px 0;border-top:1px solid var(--l)}.versoes h3{margin:0 0 6px;font-size:14px}.versoes p{margin:0 0 6px}.versoes small{overflow-wrap:anywhere;color:var(--s)}

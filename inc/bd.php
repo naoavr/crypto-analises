@@ -91,6 +91,8 @@ function esquema(PDO $p): void {
     CREATE TABLE IF NOT EXISTS sancoes (addr TEXT PRIMARY KEY, ativos TEXT NOT NULL) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS precos (preco_id TEXT NOT NULL, dia TEXT NOT NULL, usd REAL NOT NULL, PRIMARY KEY(preco_id,dia)) WITHOUT ROWID;
 
+    CREATE TABLE IF NOT EXISTS versoes (id INTEGER PRIMARY KEY AUTOINCREMENT, caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, campo TEXT NOT NULL, texto TEXT NOT NULL, quem TEXT NOT NULL, ate TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS i_versoes ON versoes(caso_id,campo);
     CREATE TABLE IF NOT EXISTS casos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, ref TEXT NOT NULL, titulo TEXT NOT NULL, descricao TEXT NOT NULL DEFAULT '',
         conclusoes TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'aberto' CHECK(estado IN ('aberto','fechado')), quem TEXT NOT NULL, criado TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS caso_enderecos (caso_id INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE, end_id INTEGER NOT NULL REFERENCES enderecos(id),
@@ -130,9 +132,9 @@ function esquema(PDO $p): void {
 }
 /** Depois de copiar uma versão nova por cima, cria o que faltar sem tocar nos dados. */
 function atualizar_esquema(): void {
-    if (def('esquema') === '9') return;
+    if (def('esquema') === '10') return;
     $tr = fopen(BASE_DADOS.'.esquema', 'c'); flock($tr, LOCK_EX); def(''); // dois pedidos ao mesmo tempo: o segundo espera e já encontra tudo feito
-    try { if (def('esquema') !== '9') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
+    try { if (def('esquema') !== '10') migrar((int)def('esquema', '0')); } finally { fclose($tr); }
 }
 function colunas(string $t): array { return array_column(linhas("PRAGMA table_info($t)"), 'name'); }
 function migrar(int $de): void {
@@ -188,5 +190,9 @@ function migrar(int $de): void {
     importar_tron();
     if ($de < 9) foreach (linhas("SELECT id,addr FROM inter_carteiras WHERE rede IS NULL AND addr GLOB 'T*'") as $x) // guardadas quando a Tron ainda não se analisava
         if (preg_match('/^T[1-9A-HJ-NP-Za-km-z]{33}$/', $x['addr']) && base58_valido($x['addr'], [0x41])) q('UPDATE inter_carteiras SET rede=? WHERE id=?', [TRON, $x['id']]);
-    def_gravar('esquema', '9');
+    if ($de < 10) { // rastreios antigos que concluíram com base numa leitura incompleta: deixam de dizer que os fundos podem continuar no endereço
+        q("UPDATE rastreio_nos SET motivo='parcial' WHERE motivo='sem_saidas' AND end_id IN (SELECT id FROM enderecos WHERE completo=0)");
+        q("UPDATE rastreio_nos SET detalhe=detalhe||'. Análise parcial: pode haver mais' WHERE motivo='seguido' AND end_id IN (SELECT id FROM enderecos WHERE completo=0)");
+    }
+    def_gravar('esquema', '10');
 }

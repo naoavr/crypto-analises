@@ -69,10 +69,14 @@ function ler_interveniente(array $p): array {
 }
 /** Grava um interveniente já validado. Devolve o id. */
 function gravar_interveniente(int $caso, int $id, array $d, array $carteiras): int {
-    $k = array_keys($d); $novo = !$id;
+    $k = array_keys($d); $novo = !$id; $mud = [];
+    if ($id) { // no registo ficam os campos mexidos, não os valores: são dados pessoais e o registo não se apaga
+        $nm = ['tipo' => 'tipo', 'qualidade' => 'qualidade', 'nome' => 'nome', 'alcunha' => 'alcunha', 'nif' => 'NIF', 'doc_tipo' => 'tipo de documento', 'doc_num' => 'n.º do documento', 'nascimento' => 'data', 'nacionalidade' => 'nacionalidade', 'naturalidade' => 'naturalidade', 'filiacao' => 'filiação', 'morada' => 'morada', 'telefone' => 'telefone', 'email' => 'email', 'nota' => 'observações'];
+        $era = linha('SELECT * FROM intervenientes WHERE id=? AND caso_id=?', [$id, $caso]); foreach ($d as $c => $v) if ((string)($era[$c] ?? '') !== (string)$v) $mud[] = $nm[$c] ?? $c;
+    }
     if ($id) q('UPDATE intervenientes SET '.implode('=?,', $k).'=? WHERE id=? AND caso_id=?', [...array_values($d), $id, $caso]);
     else { q('INSERT INTO intervenientes (caso_id,'.implode(',', $k).',criado) VALUES (?'.str_repeat(',?', count($k)).',?)', [$caso, ...array_values($d), agora()]); $id = (int)bd()->lastInsertId(); }
-    registar($novo ? 'Interveniente acrescentado' : 'Interveniente alterado', "n.º $id, ".QUALIDADES[$d['qualidade']], $caso);
+    if ($novo || $mud) registar($novo ? 'Interveniente acrescentado' : 'Interveniente alterado', "n.º $id, ".QUALIDADES[$d['qualidade']].($mud ? '. Mudou: '.implode(', ', $mud) : ''), $caso);
     foreach ($carteiras as [$a, $r, $rot]) {
         if (valor('SELECT 1 FROM inter_carteiras WHERE inter_id=? AND addr=? AND rede IS ?', [$id, $a, $r])) continue;
         q('INSERT INTO inter_carteiras (inter_id,addr,rede,rotulo,criado) VALUES (?,?,?,?,?)', [$id, $a, $r, $rot, agora()]);

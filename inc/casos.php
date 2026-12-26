@@ -20,12 +20,24 @@ function registar(string $acao, string $detalhe = '', ?int $caso = null, ?string
 }
 /** Devolve o id da primeira linha adulterada, ou null se a cadeia estiver íntegra. */
 function verificar_registo(): ?int {
-    $ant = ''; $esperado = 1;
+    $ant = ''; $esperado = 1; $seq = (int)valor("SELECT seq FROM sqlite_sequence WHERE name='registo'"); // lido antes: entretanto podem entrar linhas novas
     foreach (q('SELECT * FROM registo ORDER BY id') as $r) {
         if ((int)$r['id'] !== $esperado++ || $r['hash'] !== hash_registo($ant, $r)) return (int)$r['id'];
         $ant = $r['hash'];
     }
-    return null;
+    return $esperado <= $seq ? $esperado : null; // faltam linhas no fim
+}
+
+/** Guarda o texto anterior de um campo do processo. Fica fora do registo, que não pode ser apagado, porque pode ter dados pessoais; no registo fica o SHA-256 do texto novo. */
+function guardar_versao(int $caso, string $campo, string $antes, string $depois): string {
+    if ($antes !== '') q('INSERT INTO versoes (caso_id,campo,texto,quem,ate) VALUES (?,?,?,?,?)', [$caso, $campo, $antes, $_SESSION['nome'] ?? '', agora()]);
+    return n_int(mb_strlen($depois)).' caracteres, SHA-256 '.hash('sha256', $depois);
+}
+function versoes(int $caso, string $campo): string {
+    $l = linhas('SELECT * FROM versoes WHERE caso_id=? AND campo=? ORDER BY id DESC', [$caso, $campo]); if (!$l) return '';
+    $h = '<details class="versoes"><summary>Versões anteriores ('.count($l).')</summary>';
+    foreach ($l as $x) $h .= '<section><h3>Até '.data($x['ate']).' UTC, substituída por '.e($x['quem']).'</h3><p class="texto">'.nl2br(e($x['texto'])).'</p><small class="mono">SHA-256 '.hash('sha256', $x['texto']).'</small></section>';
+    return $h.'</details>';
 }
 
 /* ---------- endereços e processos ---------- */
@@ -58,7 +70,7 @@ function criar_rastreio(int $caso, array $e, string $sentido, int $saltos, int $
 /** Trata um nó cuja recolha já terminou. Devolve false quando não há nada a fazer. */
 function passo_rastreio(): bool { try { return seguir_no(); } finally { unset($GLOBALS['dono']); } }
 function seguir_no(): bool {
-    $n = linha("SELECT n.*, r.caso_id, k.user_id, r.sentido, r.saltos, r.ramos, r.min_usd, e.rede, e.fam, e.estado est, e.aviso, e.completo, e.tx_total, e.tx_lidas
+    $n = linha("SELECT n.*, r.caso_id, k.user_id, r.sentido, r.saltos, r.ramos, r.min_usd, e.rede, e.fam, e.estado est, e.aviso, e.completo, e.tx_total, e.tx_lidas, e.limite
         FROM rastreio_nos n JOIN rastreios r ON r.id=n.rastreio_id JOIN enderecos e ON e.id=n.end_id JOIN casos k ON k.id=r.caso_id
         WHERE n.motivo='' AND r.estado='ativo' AND e.estado IN ('pronto','erro') ORDER BY n.salto,r.id LIMIT 1");
     if (!$n) {
@@ -71,6 +83,10 @@ function seguir_no(): bool {
     if ($n['salto'] >= $n['saltos']) return $fim('limite');
     if ($n['salto'] > 0 && !$n['completo'] && ($n['fam'] !== 'btc' || $n['tx_total'] > 2000)) return $fim('movimentado', n_int($n['tx_total'] ?? $n['tx_lidas']).($n['tx_total'] === null ? '+' : '').' transações');
 
+    // Bitcoin até 2000 transações: lê-se o que falta antes de concluir. Sem isso, saídas antigas passavam por inexistentes
+    if (!$n['completo'] && $n['fam'] === 'btc' && $n['tx_total'] !== null && $n['tx_total'] <= 2000 && $n['limite'] < $n['tx_total']) { pedir_recolha((int)$n['end_id'], $n['tx_total'] - $n['limite'] + 25); return true; }
+    $parte = $n['completo'] ? '' : n_int($n['tx_lidas']).($n['tx_total'] !== null ? ' de '.n_int($n['tx_total']) : '').' transações lidas';
+
     // só conta o que saiu depois de os fundos entrarem (ou, para trás, o que entrou antes de saírem)
     $tempo = $n['desde'] ? ($n['sentido'] === 'out' ? ' AND quando>=?' : ' AND quando<=?') : '';
     $val = array_merge([$n['end_id'], $n['sentido']], $n['desde'] ? [$n['desde']] : []);
@@ -78,10 +94,10 @@ function seguir_no(): bool {
     $total = array_sum(array_column($l, 'u'));
     $cj = array_filter($l, fn($x) => $x['cj']);
     $l = array_values(array_filter($l, fn($x) => !$x['cj'] && $x['u'] >= $n['min_usd'] && !in_array($x['outro'], ESPECIAIS, true)));
-    if (!$l) return $fim($cj ? 'coinjoin' : (sem_preco((int)$n['end_id']) ? 'sem_preco' : 'sem_saidas'));
+    if (!$l) return $fim($cj ? 'coinjoin' : (sem_preco((int)$n['end_id']) ? 'sem_preco' : ($parte ? 'parcial' : 'sem_saidas')), $parte);
     $seg = array_slice($l, 0, (int)$n['ramos']); $ident = identificar($n['fam'], array_column($seg, 'outro'));
     $ja = (int)valor('SELECT COUNT(*) FROM rastreio_nos WHERE rastreio_id=?', [$n['rastreio_id']]);
-    transacao(function () use ($seg, $ident, $n, $ja, $fim, $l, $total) {
+    transacao(function () use ($seg, $ident, $n, $ja, $fim, $l, $total, $parte) {
         foreach ($seg as $x) {
             if ($ja++ >= 60) { $fim('teto'); return; }
             $c = categoria($ident[$x['outro']] ?? []); $id = null; $motivo = '';
@@ -94,13 +110,14 @@ function seguir_no(): bool {
                 [$n['rastreio_id'], $x['outro'], $id, $n['salto'] + 1, $n['addr'], $n['sentido'] === 'out' ? $x['a'] : $x['b'], $x['u'], $motivo]);
         }
         $soma = array_sum(array_column($seg, 'u'));
-        $fim('seguido', count($seg).' de '.count($l).' contraparte(s), '.($total > 0 ? round(100 * $soma / $total) : 0).'% do valor');
+        $fim('seguido', count($seg).' de '.count($l).' contraparte(s), '.($total > 0 ? round(100 * $soma / $total) : 0).'% do valor'.($parte ? '. Análise parcial: '.$parte.', pode haver mais' : ''));
     });
     return true;
 }
 function motivo(array $n, array $ident): string {
     return match ($n['motivo']) {
         '' => 'A recolher', 'seguido' => 'Seguido: '.$n['detalhe'], 'limite' => 'Limite de saltos atingido', 'sem_saidas' => $n['sentido'] === 'out' ? 'Sem saídas acima do mínimo: os fundos podem continuar aqui' : 'Sem entradas acima do mínimo',
+        'parcial' => 'Não conclusivo, análise parcial'.($n['detalhe'] !== '' ? ' ('.$n['detalhe'].')' : '').': pode haver movimentos mais antigos. Use "Ler mais" no endereço e repita o rastreio',
         'sem_preco' => 'Parou: faltam preços para avaliar os movimentos. Atualize o endereço e repita', 'coinjoin' => 'CoinJoin: rasto interrompido', 'movimentado' => 'Muito movimento, provável serviço ('.$n['detalhe'].')', 'teto' => 'Parou: limite de 60 endereços por rastreio',
         'erro' => 'Falha na recolha: '.$n['detalhe'], 'servico' => ($c = categoria($ident)) === 'sancao' ? 'Endereço sancionado' : 'Entrou em: '.(CATEGORIAS[$c][0] ?? 'serviço'), default => $n['motivo'],
     };
@@ -215,29 +232,25 @@ function csv_movimentos($f, array $a): void {
 }
 function linha_csv($f, array $x): void { fputcsv($f, array_map(fn($v) => preg_match('/^[=+\-@\t\r]/', (string)$v) ? "'".$v : $v, $x), ';', '"', ''); }
 
-/** ZIP com as respostas originais, os movimentos em CSV e um manifesto de SHA-256. Devolve [ficheiro temporário, SHA-256 do manifesto]. */
+/** ZIP com as respostas originais, os movimentos em CSV e um manifesto de SHA-256. Devolve [ficheiro temporário, SHA-256 do manifesto]. Escreve à medida que lê: a memória não cresce com o processo. */
 function pacote_prova(array $c): array {
-    $tmp = tempnam(sys_get_temp_dir(), 'idc'); $z = new ZipArchive();
-    if ($z->open($tmp, ZipArchive::OVERWRITE) !== true) throw new RuntimeException('Não foi possível criar o ZIP.');
-    $man = fopen('php://temp', 'w+'); linha_csv($man, ['ficheiro', 'sha256', 'bytes', 'recolhido em (UTC)', 'origem']);
+    foreach (glob(sys_get_temp_dir().'/idc??????') ?: [] as $v) if (@filemtime($v) < time() - 7200) @unlink($v); // restos de exportações interrompidas
+    $tmp = tempnam(sys_get_temp_dir(), 'idc'); register_shutdown_function(fn() => @unlink($tmp)); // corre mesmo que o pedido seja cortado a meio
+    $z = new Zip($tmp); $man = fopen('php://temp', 'w+'); linha_csv($man, ['ficheiro', 'sha256', 'bytes', 'recolhido em (UTC)', 'origem']);
+    $csv = function (string $n, callable $f) use ($z, $man) { $t = fopen('php://temp', 'w+'); $f($t); rewind($t); $x = stream_get_contents($t); fclose($t); $z->texto($n, $x); linha_csv($man, [$n, hash('sha256', $x), strlen($x), agora(), 'gerado por nao crypto análises '.VERSAO]); };
     foreach (enderecos_do_caso((int)$c['id']) as $e) {
         $dir = $e['rede'].'_'.$e['addr'];
         foreach (q('SELECT id,quando,url,bytes,sha256,corpo FROM provas WHERE end_id=? ORDER BY id', [$e['id']]) as $p) {
-            $corpo = gzdecode(is_resource($p['corpo']) ? stream_get_contents($p['corpo']) : $p['corpo']);
-            if (hash('sha256', $corpo) !== $p['sha256']) throw new RuntimeException("A resposta original n.º {$p['id']} não corresponde ao SHA-256 registado.");
-            $n = "$dir/original_".sprintf('%06d', $p['id']).'.json'; $z->addFromString($n, $corpo);
+            $gz = is_resource($p['corpo']) ? stream_get_contents($p['corpo']) : $p['corpo']; $corpo = gzdecode($gz);
+            if ($corpo === false || hash('sha256', $corpo) !== $p['sha256']) throw new RuntimeException("A resposta original n.º {$p['id']} não corresponde ao SHA-256 registado.");
+            $n = "$dir/original_".sprintf('%06d', $p['id']).'.json'; $z->comprimido($n, $gz, strlen($corpo));
             linha_csv($man, [$n, $p['sha256'], $p['bytes'], $p['quando'], $p['url']]);
         }
-        $f = fopen('php://temp', 'w+'); csv_movimentos($f, $e); rewind($f); $csv = stream_get_contents($f); fclose($f);
-        $z->addFromString("$dir/movimentos.csv", $csv); linha_csv($man, ["$dir/movimentos.csv", hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
+        $csv("$dir/movimentos.csv", fn($f) => csv_movimentos($f, $e));
     }
-    $f = fopen('php://temp', 'w+'); csv_intervenientes($f, (int)$c['id']); rewind($f); $csv = stream_get_contents($f); fclose($f);
-    $z->addFromString('intervenientes.csv', $csv); linha_csv($man, ['intervenientes.csv', hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
-    $f = fopen('php://temp', 'w+'); csv_assinaladas($f, (int)$c['id']); rewind($f); $csv = stream_get_contents($f); fclose($f);
-    $z->addFromString('transacoes_assinaladas.csv', $csv); linha_csv($man, ['transacoes_assinaladas.csv', hash('sha256', $csv), strlen($csv), agora(), 'gerado por nao crypto análises '.VERSAO]);
+    $csv('intervenientes.csv', fn($f) => csv_intervenientes($f, (int)$c['id'])); $csv('transacoes_assinaladas.csv', fn($f) => csv_assinaladas($f, (int)$c['id']));
     rewind($man); $m = stream_get_contents($man); $h = hash('sha256', $m);
-    $z->addFromString('manifesto.csv', $m); $z->addFromString('manifesto.sha256', "$h  manifesto.csv\n");
-    if (!$z->close()) throw new RuntimeException('Não foi possível gravar o ZIP.');
+    $z->texto('manifesto.csv', $m); $z->texto('manifesto.sha256', "$h  manifesto.csv\n"); $z->fechar();
     return [$tmp, $h];
 }
 

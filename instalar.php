@@ -24,7 +24,7 @@ $verifica = [
     ['Extensões PHP', !$falta, $falta ? 'Ative no painel: '.implode(', ', $falta) : 'Todas ativas', true],
     ['SQLite', $sqlite !== '' && version_compare($sqlite, '3.32.0', '>='), $sqlite === '' ? 'Depende da extensão pdo_sqlite' : (version_compare($sqlite, '3.32.0', '>=') ? $sqlite : "Tem $sqlite. É preciso 3.32 ou superior."), true],
     ['Escrita na pasta do site', is_writable(__DIR__), is_writable(__DIR__) ? 'Permitida' : 'Os ficheiros têm de pertencer ao utilizador do site', true],
-    ['Atualizações e provas em ZIP', class_exists('ZipArchive'), class_exists('ZipArchive') ? 'Disponível' : 'Ative a extensão zip. Pode instalar sem ela.', false],
+    ['Atualizações automáticas', class_exists('ZipArchive'), class_exists('ZipArchive') ? 'Disponível' : 'Ative a extensão zip. Pode instalar sem ela.', false],
 ];
 $impede = (bool)array_filter($verifica, fn($v) => $v[3] && !$v[1]);
 $erros = [];

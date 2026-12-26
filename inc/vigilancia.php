@@ -119,7 +119,7 @@ function telegram_pronto(array $u): bool { return $u['tg_chat'] !== '' && def('a
 
 /** Envia os alertas por enviar, agrupados. Cada canal tem o seu estado: uma falha num não repete o outro. */
 function passo_avisos(): bool {
-    $u = linha('SELECT u.* FROM utilizadores u WHERE u.tentar<=? AND EXISTS (SELECT 1 FROM alertas a JOIN vigias v ON v.id=a.vigia_id WHERE v.user_id=u.id AND (a.email=0 OR a.tg=0)) LIMIT 1', [time()]);
+    $u = linha('SELECT u.* FROM utilizadores u WHERE u.ativo=1 AND u.tentar<=? AND EXISTS (SELECT 1 FROM alertas a JOIN vigias v ON v.id=a.vigia_id WHERE v.user_id=u.id AND (a.email=0 OR a.tg=0)) LIMIT 1', [time()]);
     if (!$u) return false;
     $falhou = false;
     foreach (['email' => email_pronto($u), 'tg' => telegram_pronto($u)] as $canal => $pronto) {

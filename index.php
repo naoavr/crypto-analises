@@ -27,12 +27,22 @@ if (empty($_SESSION['uid'])) {
     if ($post) {
         verificar_csrf();
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        if (valor('SELECT COUNT(*) FROM entradas_falhadas WHERE ip=? AND quando>?', [$ip, agora(-900)]) >= 8) $erro = 'Demasiadas tentativas. Aguarde 15 minutos.';
+        // a tentativa é contada antes de se verificar a palavra-passe: pedidos em simultâneo não passam o limite
+        $vez = transacao(function () use ($ip) {
+            q('DELETE FROM entradas_falhadas WHERE quando<?', [agora(-86400)]);
+            if (valor('SELECT COUNT(*) FROM entradas_falhadas WHERE ip=? AND quando>?', [$ip, agora(-900)]) >= 8) return 0;
+            q('INSERT INTO entradas_falhadas VALUES (?,?)', [$ip, agora()]); return (int)bd()->lastInsertId();
+        });
+        if (!$vez) $erro = 'Demasiadas tentativas. Aguarde 15 minutos.';
         else {
             $u = linha('SELECT * FROM utilizadores WHERE nome=? AND ativo=1', [(string)($_POST['nome'] ?? '')]);
-            if ($u && password_verify((string)($_POST['senha'] ?? ''), $u['hash'])) { session_regenerate_id(true); $_SESSION['uid'] = $u['id']; $_SESSION['nome'] = $u['nome']; $_SESSION['sv'] = (int)$u['sessao']; $_SESSION['visto'] = time();
+            // sem utilizador, verifica-se na mesma contra outro hash: o tempo de resposta não revela que contas existem
+            $certa = password_verify((string)($_POST['senha'] ?? ''), $u['hash'] ?? (string)valor('SELECT hash FROM utilizadores ORDER BY id LIMIT 1'));
+            if ($u && $certa) { q('DELETE FROM entradas_falhadas WHERE rowid=?', [$vez]); session_regenerate_id(true); $_SESSION['uid'] = $u['id']; $_SESSION['nome'] = $u['nome']; $_SESSION['sv'] = (int)$u['sessao']; $_SESSION['visto'] = time();
                 q('UPDATE utilizadores SET ultima=? WHERE id=?', [agora(), $u['id']]); if ($u['papel'] === 'admin' && def('url_site') === '') def_gravar('url_site', $aqui); registar('Entrada'); ir('index.php'); }
-            q('INSERT INTO entradas_falhadas VALUES (?,?)', [$ip, agora()]); q('DELETE FROM entradas_falhadas WHERE quando<?', [agora(-86400)]);
+            // o nome escrito não vai para o registo quando não existe: por engano, pode ser uma palavra-passe
+            registar('Entrada falhada', $u ? '' : 'Utilizador inexistente ou sem acesso', null, $u['nome'] ?? 'desconhecido');
+            if (valor('SELECT COUNT(*) FROM entradas_falhadas WHERE ip=? AND quando>?', [$ip, agora(-900)]) == 8) registar('Entradas bloqueadas', '8 tentativas falhadas: 15 minutos sem poder entrar a partir deste IP', null, 'sistema');
             $erro = 'Utilizador ou palavra-passe incorretos.';
         }
     }
@@ -48,6 +58,9 @@ if ($cid = (int)($_POST['caso'] ?? $_GET['caso'] ?? 0)) {
     if (!$caso) { aviso('Esse processo não existe na sua área de trabalho.', 'erro'); ir('index.php'); }
     $GLOBALS['caso_ctx'] = $cid;
 }
+$fechado = $caso && $caso['estado'] === 'fechado';
+const AVISO_FECHADO = 'Este processo está fechado: só pode ser consultado. Para o alterar, reabra-o em Dados do processo.';
+if ($fechado && ($p === 'interveniente' || ($post && ($p === 'analisar' || ($p === 'caso_acao' && !in_array($_POST['acao'] ?? '', ['provas', 'apagar'], true) && !(($_POST['acao'] ?? '') === 'dados' && ($_POST['estado'] ?? '') === 'aberto')))))) { aviso(AVISO_FECHADO, 'erro'); ir(url('caso', ['caso' => $cid, 'aba' => 'dados'])); }
 $de_volta = $caso ? url('caso', ['caso' => $cid]) : url('enderecos');
 
 switch ($p) {
@@ -167,13 +180,13 @@ case 'assinalar':
     aviso(($nova ? 'Transação assinalada no processo ' : 'Alteração guardada no processo ').$c['ref'].'.'); ir($volta);
 case 'caso_acao':
     if (!$post || !$caso) ir($de_volta);
-    $e = linha('SELECT e.*, c.papel FROM enderecos e JOIN caso_enderecos c ON c.end_id=e.id AND c.caso_id=? WHERE e.id=?', [$cid, (int)($_POST['id'] ?? 0)]);
+    $e = linha('SELECT e.*, c.papel, c.nota nota_caso FROM enderecos e JOIN caso_enderecos c ON c.end_id=e.id AND c.caso_id=? WHERE e.id=?', [$cid, (int)($_POST['id'] ?? 0)]);
     $voltar = $de_volta;
     switch ($_POST['acao'] ?? '') {
         case 'papel':
             if (!$e || !isset(PAPEIS[$_POST['papel'] ?? ''])) break;
             q('UPDATE caso_enderecos SET papel=?,nota=? WHERE caso_id=? AND end_id=?', [$_POST['papel'], mb_substr(trim((string)$_POST['nota']), 0, 2000), $cid, $e['id']]);
-            registar('Papel alterado', $e['addr'].': '.PAPEIS[$_POST['papel']], $cid); break;
+            registar('Papel alterado', $e['addr'].': '.($e['papel'] !== $_POST['papel'] ? PAPEIS[$e['papel']].' para ' : '').PAPEIS[$_POST['papel']].(trim((string)$_POST['nota']) !== trim((string)$e['nota_caso']) ? ', nota alterada' : ''), $cid); break;
         case 'retirar':
             if (!$e) break;
             if (valor("SELECT 1 FROM rastreio_nos n JOIN rastreios r ON r.id=n.rastreio_id WHERE r.caso_id=? AND r.estado='ativo' AND n.end_id=?", [$cid, $e['id']])) { aviso('Esse endereço está num rastreio em curso.', 'erro'); break; }
@@ -187,8 +200,16 @@ case 'caso_acao':
         case 'esconder': if (chave_valida((string)$_POST['chave'])) q('INSERT INTO grafo_nos (caso_id,chave,oculto) VALUES (?,?,1) ON CONFLICT(caso_id,chave) DO UPDATE SET oculto=1', [$cid, $_POST['chave']]); break;
         case 'mostrar': q('UPDATE grafo_nos SET oculto=0 WHERE caso_id=?', [$cid]); break;
         case 'dados':
-            q('UPDATE casos SET ref=?,titulo=?,descricao=?,estado=? WHERE id=?', [mb_substr(trim((string)$_POST['ref']), 0, 60), mb_substr(trim((string)$_POST['titulo']) ?: $caso['titulo'], 0, 200), mb_substr(trim((string)$_POST['descricao']), 0, 10000), $_POST['estado'] === 'fechado' ? 'fechado' : 'aberto', $cid]);
-            registar('Dados do processo alterados', '', $cid); aviso('Dados do processo guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
+            $nv = ['ref' => mb_substr(trim((string)($_POST['ref'] ?? '')), 0, 60) ?: $caso['ref'], 'titulo' => mb_substr(trim((string)($_POST['titulo'] ?? '')), 0, 200) ?: $caso['titulo'], 'descricao' => mb_substr(trim((string)($_POST['descricao'] ?? '')), 0, 10000), 'estado' => ($_POST['estado'] ?? '') === 'fechado' ? 'fechado' : 'aberto'];
+            q('UPDATE casos SET ref=?,titulo=?,descricao=?,estado=? WHERE id=?', [...array_values($nv), $cid]); $mud = [];
+            foreach (['ref' => 'referência', 'titulo' => 'título'] as $k => $t) if ($nv[$k] !== $caso[$k]) $mud[] = "$t: \"{$caso[$k]}\" para \"{$nv[$k]}\"";
+            if ($nv['descricao'] !== $caso['descricao']) $mud[] = 'descrição: '.guardar_versao($cid, 'descricao', (string)$caso['descricao'], $nv['descricao']);
+            if ($mud) registar('Dados do processo alterados', implode('; ', $mud), $cid);
+            if ($nv['estado'] !== $caso['estado']) {
+                registar($nv['estado'] === 'fechado' ? 'Processo fechado' : 'Processo reaberto', '', $cid);
+                if ($nv['estado'] === 'fechado' && q("UPDATE rastreios SET estado='parado' WHERE caso_id=? AND estado='ativo'", [$cid])->rowCount()) aviso('Os rastreios em curso foram parados.');
+            }
+            aviso($nv['estado'] !== $caso['estado'] ? ($nv['estado'] === 'fechado' ? 'Processo fechado. Fica só para consulta.' : 'Processo reaberto.') : 'Dados do processo guardados.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'dados']); break;
         case 'inter_apagar': case 'cart_apagar': case 'cart_analisar':
             $voltar = url('caso', ['caso' => $cid, 'aba' => 'intervenientes']);
             if ($_POST['acao'] === 'inter_apagar') { if (q('DELETE FROM intervenientes WHERE id=? AND caso_id=?', [(int)($_POST['inter'] ?? 0), $cid])->rowCount()) { registar('Interveniente apagado', 'n.º '.(int)$_POST['inter'], $cid); aviso('Interveniente apagado. Os endereços continuam no processo.'); } break; }
@@ -201,9 +222,8 @@ case 'caso_acao':
             if ($t) { q('DELETE FROM caso_tx WHERE id=?', [$t['id']]); registar('Transação retirada do processo', $t['txid'], $cid); aviso('Transação retirada do processo.'); }
             break;
         case 'conclusoes':
-            q('UPDATE casos SET conclusoes=? WHERE id=?', [mb_substr((string)$_POST['conclusoes'], 0, 50000), $cid]); registar('Conclusões alteradas', '', $cid); aviso('Conclusões guardadas.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'relatorio']); break;
+            $nv = mb_substr((string)($_POST['conclusoes'] ?? ''), 0, 50000); if ($nv !== (string)$caso['conclusoes']) { q('UPDATE casos SET conclusoes=? WHERE id=?', [$nv, $cid]); registar('Conclusões alteradas', guardar_versao($cid, 'conclusoes', (string)$caso['conclusoes'], $nv), $cid); } aviso('Conclusões guardadas.'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'relatorio']); break;
         case 'provas':
-            if (!class_exists('ZipArchive')) { aviso('Falta a extensão PHP zip neste servidor.', 'erro'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'provas']); break; }
             set_time_limit(600);
             try { [$f, $h] = pacote_prova($caso); } catch (RuntimeException $x) { registar('Falha na exportação de provas', $x->getMessage(), $cid); aviso($x->getMessage(), 'erro'); $voltar = url('caso', ['caso' => $cid, 'aba' => 'provas']); break; }
             registar('Provas exportadas', "SHA-256 do manifesto: $h", $cid); session_write_close();
@@ -225,9 +245,10 @@ case 'ver': case 'csv': case 'acao':
             case 'refazer': // recolha completa, para guardar os originais
                 if (in_array($a['estado'], ['pronto', 'erro'], true)) { q("UPDATE enderecos SET estado='pendente',passo=NULL,aviso=NULL,tentar_em=? WHERE id=?", [agora(), $a['id']]); registar('Recolha completa pedida', $a['addr'], $caso ? $cid : null); }
                 break;
-            case 'nota': q('INSERT INTO meus_enderecos (user_id,end_id,nota,criado) VALUES (?,?,?,?) ON CONFLICT(user_id,end_id) DO UPDATE SET nota=excluded.nota', [dono(), $a['id'], mb_substr((string)$_POST['nota'], 0, 10000), agora()]); aviso('Nota guardada.'); break;
+            case 'nota': if ((string)valor('SELECT nota FROM meus_enderecos WHERE user_id=? AND end_id=?', [dono(), $a['id']]) !== mb_substr((string)$_POST['nota'], 0, 10000)) registar('Nota alterada', $a['addr']); q('INSERT INTO meus_enderecos (user_id,end_id,nota,criado) VALUES (?,?,?,?) ON CONFLICT(user_id,end_id) DO UPDATE SET nota=excluded.nota', [dono(), $a['id'], mb_substr((string)$_POST['nota'], 0, 10000), agora()]); aviso('Nota guardada.'); break;
             case 'juntar':
                 $j = (int)($_POST['novo_caso'] ?? 0);
+                if ((meu_caso($j)['estado'] ?? '') === 'fechado') { aviso('Esse processo está fechado. Reabra-o primeiro, em Dados do processo.', 'erro'); break; }
                 if (meu_caso($j)) { if (juntar_ao_caso($j, (int)$a['id'])) registar('Endereço junto ao processo', $a['addr'], $j); ir(url('caso', ['caso' => $j])); }
                 break;
             case 'apagar':
@@ -250,7 +271,7 @@ case 'etiquetas':
                     [$f, $e, dono(), mb_substr($nome, 0, 120), $cat, in_array($cat, ameacas_cat(), true) ? mb_substr($nome, 0, 120) : null, $_SESSION['nome'], $nota, agora()]);
                 return "$e: $nome";
             };
-            if (isset($_POST['apagar'])) { q('DELETE FROM etiquetas WHERE id=? AND propria=?', [(int)$_POST['apagar'], dono()]); registar('Etiqueta apagada', 'n.º '.(int)$_POST['apagar']); aviso('Etiqueta apagada.'); }
+            if (isset($_POST['apagar'])) { if ($et = linha('SELECT * FROM etiquetas WHERE id=? AND propria=?', [(int)$_POST['apagar'], dono()])) { q('DELETE FROM etiquetas WHERE id=?', [$et['id']]); registar('Etiqueta apagada', $et['addr'].': '.$et['nome']); aviso('Etiqueta apagada.'); } }
             elseif (is_uploaded_file($_FILES['csv']['tmp_name'] ?? '')) {
                 $n = 0; $maus = [];
                 transacao(function () use ($gravar, &$n, &$maus) { foreach (file($_FILES['csv']['tmp_name'], FILE_IGNORE_NEW_LINES) as $i => $l) {

@@ -58,16 +58,16 @@ function marcador(array $onde, int $rede, string $txid, int $end = 0): string {
     return '<div class="assinalar">'.$h.'<button type="button" class="ligacao" data-assinalar="'.e($txid).'" data-rede="'.$rede.'" data-end="'.$end.'">'.($h ? 'Outro processo' : 'Assinalar').'</button></div>';
 }
 
-function tabela_assinaladas(array $l, int $caso, bool $papel = false): string {
+function tabela_assinaladas(array $l, int $caso, bool $papel = false, bool $so_ler = false): string {
     $i = identificar_linhas($l, 'addr', 'outro');
-    $h = '<div class="tab"><table class="assinaladas"><thead><tr><th>Data (UTC)<th>De<th>Para<th class="n">Valor<th>Motivo e nota<th>Transação'.($papel ? '' : '<th>').'</thead><tbody>';
+    $h = '<div class="tab"><table class="assinaladas"><thead><tr><th>Data (UTC)<th>De<th>Para<th class="n">Valor<th>Motivo e nota<th>Transação'.($papel || $so_ler ? '' : '<th>').'</thead><tbody>';
     foreach ($l as $x) {
         $f = fam_de($x['rede']); $id = $x['rede'] ? null : 0;
         $lado = function (string $a, int $mais) use ($i, $f, $papel) { return '<span class="mono'.($papel ? ' quebra' : '').'" title="'.e($a).'">'.e($papel ? $a : curto($a)).'</span>'.($mais > 0 ? ' e mais '.$mais : '').(($m = marcas($i[$f][$a] ?? [])) !== '' ? '<small>'.$m.'</small>' : ''); };
         $eu = $lado($x['addr'], 0); $ele = $lado($x['outro'], $x['n'] - 1);
         $h .= '<tr'.($x['motivo'] === 'afastada' ? ' class="falhou"' : '').'><td>'.data($x['quando']).($x['conf'] ? '' : '<small>por confirmar</small>').'<td>'.($x['dir'] === 'in' ? $ele : $eu).'<td>'.($x['dir'] === 'in' ? $eu : $ele).'<td class="n">'.n_qtd($x['qtd']).' '.e($x['ativo']).'<small>'.n_usd($x['usd']).'</small><td class="quebra nota-tx"><b>'.e(MOTIVOS_TX[$x['motivo']]).'</b>'.($x['nota'] !== '' ? '<small>'.nl2br(e($x['nota'])).'</small>' : '').'<small class="t3">'.e($x['quem']).', '.data($x['criado']).'</small>'
             .'<td><a class="mono'.($papel ? ' quebra' : '').'" href="'.e(link_tx((int)$x['rede'], $x['txid'])).'" target="_blank" rel="noreferrer noopener" title="'.e($x['txid']).'">'.e($papel ? $x['txid'] : substr($x['txid'], 0, 12).'…').'</a><small>'.e(REDES[$x['rede']][0]).'</small>'
-            .($papel ? '' : '<td class="acoes pilha"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do processo?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
+            .($papel || $so_ler ? '' : '<td class="acoes pilha"><button type="button" class="leve" data-assinalar="'.e($x['txid']).'" data-rede="'.$x['rede'].'" data-end="0" data-caso="'.$caso.'" data-motivo="'.e($x['motivo']).'" data-nota="'.e($x['nota']).'">Editar</button><form method="post" action="'.url('caso_acao').'" data-confirmar="Retirar esta transação do processo?">'.campo_csrf().'<input type="hidden" name="caso" value="'.$caso.'"><input type="hidden" name="tx" value="'.$x['id'].'"><button class="leve t2" name="acao" value="desassinalar">Retirar</button></form>').'</tr>';
     }
     return $h.'</tbody></table></div>';
 }

@@ -52,7 +52,7 @@ A base de dados tem de estar num disco local, não numa partilha de rede (NFS/SM
 3. Veja Ligações comuns e Cronologia, classifique os endereços e escreva as conclusões em Relatório.
 4. Em Provas, exporte o ZIP: respostas originais, CSV e manifesto SHA-256. Guarde o SHA-256 do manifesto fora do servidor.
 
-A exportação de provas precisa da extensão PHP zip.
+A exportação de provas não precisa da extensão PHP zip nem de mais memória em processos grandes.
 
 ## Atualizar
 Em Definições, Atualizações, "Procurar atualizações" e depois "Atualizar". A plataforma descarrega a release mais recente deste repositório, confirma o SHA-256, guarda uma cópia dos ficheiros e da base de dados em `copias/` (na pasta da base de dados) e só depois substitui. Pode também ligar a instalação automática, que corre no cron.

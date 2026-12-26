@@ -1,5 +1,15 @@
 # Alterações
 
+## 0.10.1
+- Rastreio: em endereços Bitcoin com até 2000 transações, lê agora todas antes de concluir. Podia indicar que os fundos continuavam numa carteira de onde já tinham saído. Quando a leitura é parcial, o resultado diz "Não conclusivo". Repita os rastreios feitos antes desta versão.
+- Exportação de provas: deixa de falhar por falta de memória em processos grandes e não deixa ficheiros temporários no servidor.
+- Transferir a área de trabalho: quando ambos têm nota ou etiqueta no mesmo endereço, são juntas em vez de se perder uma.
+- Um processo fechado fica só para consulta, até ser reaberto. Continua a poder exportar as provas, imprimir o relatório ou apagar o processo.
+- Registo de ações: passa a dizer o que mudou, inclui as entradas falhadas e deteta linhas apagadas no fim. As versões anteriores das conclusões e da descrição ficam guardadas no processo.
+- Entrada: o tempo de resposta já não revela que utilizadores existem e o limite de tentativas vale para pedidos em simultâneo.
+- Contas desativadas deixam de receber os alertas que estavam por enviar.
+- Um remetente de email inválido já não fica gravado.
+
 ## 0.10.0
 - Tron: análise de carteiras com USDT e TRX, rastreio, grafo, vigilância, recorrências, transações assinaladas e provas. Não precisa de chave.
 - Mostra o saldo em USDT e avisa quando a Tether congelou a carteira, com a informação lida diretamente do contrato.
